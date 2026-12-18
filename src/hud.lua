@@ -70,7 +70,8 @@ local function cornerCard(app, W, s)
   G.rect(8 * s, 8 * s, 92 * s, h - 8 * s, tone and C.ink or accent, 4 * s)
   local tileInk = tone and C.white or C.ink
   G.cornerArrow(18 * s, 13 * s, 64 * s, c.dir, c.severity, tileInk)
-  G.textCenter(c.name, G.fitSize(c.name, 16 * s, 74 * s), 50 * s, 79 * s, tileInk)
+  local tile = c.tag or c.name
+  G.textCenter(tile, G.fitSize(tile, 16 * s, 74 * s), 50 * s, 79 * s, tileInk)
 
   local tag = S.severity[c.severity] .. ' ' .. S.dir[c.dir]
   local side
@@ -81,7 +82,8 @@ local function cornerCard(app, W, s)
   end
   if tone then
     -- No competing diagnosis or secondary countdown while acting.
-    G.text(tag, 15 * s, x, 9 * s, ink)
+    local context = c.nickname and not side and (tag .. '   /   ' .. c.nickname) or tag
+    G.text(context, G.fitSize(context, 15 * s, right-x), x, 9 * s, ink)
     if side then G.textRight(side, 15 * s, right, 9 * s, ink) end
     local action = live and live.def.text or S.cue[cue]
     local size = G.fitSize(action, 46 * s, right - x - 5 * s)
@@ -104,7 +106,12 @@ local function cornerCard(app, W, s)
   elseif route then label = 'ROUTE'
   elseif light then label = 'LIGHT' end
   G.mark(x + 2 * s, 13 * s, s, accent)
-  G.text(label, 12 * s, x + 26 * s, 10 * s, C.dim)
+  if c.nickname and not side then
+    local text = mode == 'guided' and c.nickname or (label .. '   /   ' .. c.nickname)
+    G.text(text, G.fitSize(text, 15*s, right-x-26*s), x+26*s, 8*s, C.yellow)
+  else
+    G.text(label, 12 * s, x + 26 * s, 10 * s, C.dim)
+  end
   if side then G.textRight(side, 14 * s, right, 8 * s, C.red) end
   local dist = card.phase == 'exit' and S.status.exit or card.inCorner and S.status.now or distanceText(card.distStartM)
   local dsize = G.fitSize(dist, 29 * s, 102 * s)
@@ -117,7 +124,7 @@ local function cornerCard(app, W, s)
     local note = route and 'Directions only' or 'Memory lap'
     if memory and app.recall then note = 'Route only   /   ' .. app.recall.name .. ' exit check' end
     if route and app.support.mode == mode and nextMode ~= mode then note = Support.names[nextMode] .. ' at the next timing line' end
-    G.text(note, 15 * s, x, 70 * s, C.dim)
+    G.text(note, G.fitSize(note,15*s,right-x), x, 70 * s, C.dim)
     return h + 4 * s, true
   end
   local tg, target = card.target
@@ -131,7 +138,7 @@ local function cornerCard(app, W, s)
   local nextTurn = card.nextCorner
   local follow
   if not light and nextTurn and (not app.fade or app.fade:mode(app.recorder.lap,nextTurn.index) ~= 'solo') and (card.phase == 'exit' or (card.nextGapM or math.huge) <= 250) then
-    follow = S.status.thenWord .. ' ' .. nextTurn.name .. ' ' .. cornerWords(nextTurn)
+    follow = S.status.thenWord .. ' ' .. (nextTurn.tag or nextTurn.name) .. ' ' .. cornerWords(nextTurn)
     if card.phase == 'exit' then follow = follow .. ' in ' .. distanceText(card.nextGapM or 0) end
   end
   local tx = x
@@ -259,7 +266,8 @@ end
 -- The instruction for the corner being worked on, shown while it is the
 -- next corner.
 local function focusRow(app, W, s, y)
-  local f = app.settings.lessons and app.judged and app.lesson and app.lesson.focus
+  local lap = app.recorder and app.recorder.lap
+  local f = app.settings.lessons and app.judged and app.lesson and ((lap and lap.plateauFocus) or app.lesson.focus)
   local card = app.card
   if not (f and card and card.ready and card.phase ~= 'exit' and card.corner.index == f.k) then return y end
   if (f.id == 'brakeEarly' or f.id == 'brakeLate') and
@@ -278,6 +286,14 @@ local function focusRow(app, W, s, y)
   local needed = not f.push and not f.steady and not f.resume and config.lesson.masterStreak or 0
   local size = G.fitSize(text, 16 * s, W - (14 + 14 * needed) * s - tx)
   G.text(text, size, tx, y + 8 * s + (16 * s - size) * 0.5, C.white)
+  -- A planned cue is not a displayed cue. Clipped rows stay out of exposure counts.
+  if y+h <= ui.windowSize().y then
+    if lap and lap.plateauFocus then
+      lap.coached = lap.coached or {}
+      lap.coached[f.k] = true
+    end
+    if app.onInstruction then app.onInstruction('hud', f.k, text) end
+  end
   for i = 1, needed do
     local cx = W - (16 + (needed - i) * 13) * s
     G.dot(cx, y + 18 * s, 4 * s, i <= f.streak and C.green or C.faint)

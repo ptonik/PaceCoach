@@ -27,7 +27,14 @@ local Spotter = require('src/spotter')
 local Stint = require('src/stint')
 local Support = require('src/support')
 local Fade = require('src/fade')
+local CircuitNames = require('src/circuit_names')
 local Profile = require('src/profile')
+local Return = require('src/return_check')
+local Diagnosis = require('src/diagnosis')
+local Identity = require('src/identity')
+local Challenges = require('src/challenges')
+local Racecraft = require('src/racecraft')
+local Plateau = require('src/plateau')
 local School = require('src/school')
 local Split = require('src/solo_split')
 local Licence = require('src/licence')
@@ -274,6 +281,7 @@ local function buildTrack(points)
     return
   end
   App.points = points
+  CircuitNames.apply(track,App.trackId,Sim.cornerLabels())
   App.track = track
   App.segs = Metrics.segments(track)
   App.fade = Fade.new(App, App.fadePath and Sim.loadFile(App.fadePath))
@@ -321,6 +329,7 @@ local function init()
   App.best = App.data.laps.best
   App.priorBest = App.best
   App.teacherLap = App.data.laps.teacher
+  App.teacherDerived = App.teacherLap and App.teacherLap.pedals == 'derived'
   App.friendLap = App.reference:loadImport(App.trackId, App.carId, App.n)
   App.sharedLap = App.reference:loadShared(App.trackId, App.carId, App.n)
   App.pickImport()
@@ -335,6 +344,10 @@ local function init()
   App.fadePath = App.progressPath and App.progressPath:gsub('%.progress%.txt$', '.corners.txt')
   App.conditions = Sim.conditions(App.settings.setupLabel)
   App.profile, App.school = Profile.new(App), School.new(App)
+  App.diagnosis, App.plateau = Diagnosis.new(App), Plateau.new(App)
+  App.identity = Identity.new(App)
+  App.challenges = Challenges.new(App)
+  App.racecraft = Racecraft.new()
   App.helpButton = Sim.button('__APP_PACECOACH_HELP')
   App.drill = Drill.new(config.drill)
   App.repeatButton = Sim.button('__APP_PACECOACH_REPEAT')
@@ -356,6 +369,7 @@ local function init()
     App.samplePoints, App.sampleProgress = {}, 0
     App.state = 'sampling'
   end
+  App.returnCheck = Return.new(App)
   refreshBenchmark()
   Sim.log(string.format('started on %s with %s, %d cells', App.trackId, App.carId, App.n))
 end
@@ -404,6 +418,9 @@ function App.reportData()
   local d = {
     support = App.support,
     profile = App.profile and App.profile:summary(App),
+    identity = App.identity and App.identity:summary(App),
+    predictions = App.diagnosis and App.diagnosis:summary(),
+    refresher = App.plateau and App.plateau:summary(),
     check = App.profile and App.profile.last, school = App.school and App.school:summary(App),
     version = App.version, track = App.trackId, car = App.carId, date = Sim.dateText(Sim.now()),
     laps = App.lapNumber, valid = App.validLaps or 0, bestMs = App.best and App.best.timeMs,
@@ -464,7 +481,7 @@ function App.logLap(lap)
   chunks[#chunks + 1] = Reference.encodeLap(string.format('lap%03d', App.lapNumber), lap)
   while #chunks > config.lap.logKeep do table.remove(chunks, 1) end
   App.reference:saveSession({ track = App.trackId, car = App.carId, n = App.n,
-    left = App.track and App.track.leftSign or 1 }, chunks)
+    left = App.track and App.track.leftSign or 1, names = App.track and App.track.names }, chunks)
 end
 
 -- Keeps one line of numbers per session, so progress shows across days.
@@ -496,6 +513,8 @@ end
 local function finishLap(lap, s)
   if not lap.complete then
     Recall.grade(App, lap)
+    if App.racecraft.active then guard('traffic verdict',App.racecraft.finish,App.racecraft,App,lap) end
+    if not App.playbackHelp then guard('challenges',App.challenges.finish,App.challenges,App,lap) end
     return
   end
   local official = s.previousLapTimeMs
@@ -510,7 +529,13 @@ local function finishLap(lap, s)
   if App.fade then App.fade:finish(lap) else lap.skillsReady = false end
   App.support:finish(lap, App.segs)
   if not App.playbackHelp then
+    if App.settings.readLap then guard('self review', App.diagnosis.finish, App.diagnosis, App, lap)
+    else App.diagnosis:skip() end
+    guard('refresher', App.plateau.finish, App.plateau, App, lap)
+    if App.racecraft.active then guard('traffic verdict',App.racecraft.finish,App.racecraft,App,lap) end
     guard('driver', App.profile.finish, App.profile, App, lap)
+    guard('portrait', App.identity.finish, App.identity, App, lap)
+    guard('challenges', App.challenges.finish, App.challenges, App, lap)
     guard('school', App.school.finish, App.school, App, lap)
   end
   if not App.playbackHelp and App.progressPath then
@@ -520,6 +545,7 @@ local function finishLap(lap, s)
   App.lapNumber = App.lapNumber + 1
   App.laps[#App.laps + 1] = {
     help = lap.help, quality = lap.quality, turns = lap.turns, plan = lap.turnPlan,
+    plateau = lap.plateau, coached = lap.coached,
     boundary = lap.boundary, conditions = lap.conditions, calls = lap.calls or 0, varied = lap.varied,
     number = App.lapNumber, timeMs = lap.timeMs, valid = lap.valid, reason = lap.invalid,
   }
@@ -628,6 +654,7 @@ local function onTeacherLap(lap)
     Metrics.derivePedals(lap)
     derived = true
   end
+  lap.pedals = derived and 'derived' or 'measured'
   App.teacherLap = lap
   App.teacherDerived = derived
   App.data.laps.teacher = lap
@@ -873,7 +900,7 @@ end
 function App.drillFrame(s, cell, dt, busy, driving)
   local drill, settings = App.drill, App.settings
   local button = App.repeatButton
-  if button then
+  if button and not App.plateau.active and not App.profile.active and not App.racecraft.active then
     local okDown, down = pcall(button.down, button)
     down = okDown and down == true
     if down and not App.repeatHeld then settings.repeatCorner = not settings.repeatCorner end
@@ -928,6 +955,8 @@ local function frame(dt)
   if s.pos < 0 or s.pos >= 1 then s.pos = s.pos % 1 end
 
   if App.restarted or App.jumped then
+    App.challenges:reset(App)
+    App.racecraft:reset(App)
     Recall.cancel(App)
     -- Being put back for another try at a corner is not a teleport to the
     -- pits: the lap no longer counts, but the corner is still judged.
@@ -941,7 +970,13 @@ local function frame(dt)
       App.priorBest = App.best
       if App.school.active then App.school:cancel(App) end
       App.support:select('auto')
+      App.diagnosis:reset(App)
+      App.plateau:reset(App)
       App.profile:restart(App)
+      App.returnCheck = Return.new(App)
+      App.session, App.logChunks, App.laps, App.lapNumber = nil, nil, {}, 0
+      App.validLaps, App.sessionBestMs, App.recallResult = 0, nil, nil
+      App.stint = Stint.new(config.stint)
     end
     App.restarted, App.jumped, App.pendingLap, App.segIdx = false, false, nil, nil
   end
@@ -971,6 +1006,7 @@ local function frame(dt)
     support:startLap(lap, memory, App.settings.repeatCorner, App.playbackHelp)
     if not App.playbackHelp then App.profile:startLap(App,lap) end
     if App.fade then App.fade:plan(lap, App.playbackMap, #App.support.rows < 3) end
+    if App.plateau.active then App.plateau:plan(App,lap) end
   elseif App.settings.repeatCorner or (lap.help == 'memory' and not memory and not App.playbackHelp) then
     -- A repeat or a cancelled exercise can restore help partway through a lap.
     -- Never score this as a full lap in either mode.
@@ -991,8 +1027,9 @@ local function frame(dt)
 
   -- The spotter: cars alongside, and traffic close ahead.
   App.spot, App.inTraffic = nil, false
+  local count = 0
   if App.track and s.lookX and not inPits then
-    local count = Sim.readTraffic(traffic, config.spotter.maxCars)
+    count = Sim.readTraffic(traffic, config.spotter.maxCars)
     if count > 0 then
       local spot, calls = App.spotter:update(s, traffic, count, App.track.leftSign, dt)
       App.inTraffic = spot.traffic
@@ -1008,6 +1045,10 @@ local function frame(dt)
         end
       end
     end
+  end
+
+  if App.racecraft.active then
+    guard('traffic exercise', App.racecraft.frame, App.racecraft, App, s, traffic, count, dt)
   end
 
   if inPits then
@@ -1093,7 +1134,7 @@ local function frame(dt)
     App.card = card
     local active = card.cueCorner or card.brakeFor or card.corner
     local k = active and active.index
-    local focus = App.settings.lessons and App.judged and App.lesson.focus
+    local focus = App.settings.lessons and App.judged and (lap.plateauFocus or App.lesson.focus)
     local function speakHere(turn)
       return not Voice.calm or (turn and ((focus and turn.index == focus.k) or turn.index == App.fade.assist))
     end
@@ -1123,12 +1164,12 @@ local function frame(dt)
             if App.fade:mode(lap,c.index) ~= 'solo' then Voice.say('then_' .. c.dir, vol, false, nil, true) end
           end
           -- The corner being worked on gets its instruction with the call.
-          local f = App.settings.lessons and App.judged and App.lesson.focus or nil
+          local f = focus or nil
           local r = f and S.remedy[f.id]
           if r and not popts.traffic and f.streak == 0 then
             local here = f.k == ev.corner.index
             for _, c in ipairs(ev.chain or {}) do here = here or f.k == c.index end
-            if here and App.fade:mode(lap,f.k) == 'guided' then Voice.say(r.clip, vol, false, 2) end
+            if here and App.fade:mode(lap,f.k) == 'guided' then Voice.say(r.clip, vol, false, 2, nil, f.k, lap) end
           end
         end
       elseif ev.kind == 'brake' then
@@ -1160,7 +1201,7 @@ local function frame(dt)
       local def = S.live[ev.id]
       App.liveCue = { id = ev.id, def = def, corner = ev.corner, untilT = App.clock + config.live.showS }
       App.liveCounts[ev.id] = (App.liveCounts[ev.id] or 0) + 1
-      local focus = App.settings.lessons and App.lesson.focus
+      local focus = App.settings.lessons and (lap.plateauFocus or App.lesson.focus)
       local key = type(ev.corner) == 'table' and ev.corner.index or ev.corner or App.segIdx
       if App.settings.voice and (not Voice.calm or (focus and focus.k == key) or (key and App.fade.assist == key)) then
         Voice.say(def.clip, vol, ev.urgent, 0.7)
@@ -1299,6 +1340,8 @@ local function step(dt)
   if App.state == 'incompatible' then return end
   if App.state == 'sampling' then sample() end
   frame(dt)
+  App.returnCheck:update(App)
+  if App.returnCheck:waiting(App) then Voice.setMode('solo') end
   -- Process the queue only after the crossing frame has applied its filter.
   local before = Voice.played
   Voice.update(dt)
@@ -1328,11 +1371,22 @@ local function showError(where)
   end)
 end
 
+local function hudWindow()
+  if App.returnCheck and App.returnCheck:invite(App,ui.windowSize().x,true) then return end
+  if App.diagnosis and App.diagnosis.pending and (App.car.speedKmh or 0) <= 1
+      and Sim.has['ui.button'] then
+    G.text('Read your lap in the Coach panel',16,10,10,G.colors.cyan)
+    return
+  end
+  Hud.draw(App)
+end
+
 function App.drawHud()
-  if not guard('hud', Hud.draw, App) then showError('HUD') end
+  if not guard('hud', hudWindow) then showError('HUD') end
 end
 
 local function mapWindow()
+  if App.returnCheck and App.returnCheck:waiting(App) then return end
   if App.cueMode == 'solo' or App.support and App.support.mode == 'solo' then return end
   local win = ui.windowSize()
   if App.map then
@@ -1353,6 +1407,7 @@ function App.drawPanel()
 end
 
 function App.draw3D()
+  if App.returnCheck and App.returnCheck:waiting(App) then return end
   guard('3d', Markers.draw, App)
 end
 

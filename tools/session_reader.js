@@ -25,6 +25,12 @@ function readPaceFile(text, combo = false) {
       sections.set(match[1], current);
     } else {
       const i = line.indexOf('='), key = line.slice(0, i);
+      // A repeated optional name is ambiguous. Drop both labels without
+      // sacrificing the recording. Duplicate timing/data fields still fail.
+      if (current === header && key.startsWith('name.') && Object.hasOwn(header, key)) {
+        header[key] = null;
+        continue;
+      }
       check(i > 0 && !Object.hasOwn(current, key));
       current[key] = line.slice(i + 1);
     }
@@ -64,12 +70,53 @@ function readPaceFile(text, combo = false) {
     check(lap.t[n - 1] > 0);
     return lap;
   });
-  return { track: header.track, car: header.car, flip: header.left === '-1' ? -1 : 1, n, laps };
+  const labels = [];
+  for (const [key, value] of Object.entries(header)) {
+    const m = key.match(/^name\.([1-9]\d{0,3})$/);
+    if (!m || +m[1] > n || !value || value.length > 82 || !/^[LR]\|/.test(value)) continue;
+    const label = value.slice(2).trim().replace(/ +/g, " ");
+    if (!label || /[<>|#%\\\p{Cc}\p{Cf}\p{Cs}\uFFFD\u2028\u2029]/u.test(value.slice(2)) ||
+        new TextEncoder().encode(value.slice(2)).length > 80) continue;
+    // Mirror Names.clean. A generic section number would imply that
+    // PaceCoach numbering follows the official circuit map.
+    const id = label.toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss')
+      .normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    if (id.length < 2 || /^(unknown|unnamed|straight|start finish|pit lane)$/.test(id) ||
+        /^(turn|t|section|sector|zakret|kurve|corner|bend|curve|sektor)? *\d+[a-z]?$/.test(id)) continue;
+    labels.push({ cell: +m[1] - 1, dir: value[0] === 'L' ? 'left' : 'right', label });
+  }
+  return { track: header.track, car: header.car, flip: header.left === '-1' ? -1 : 1, n, laps, labels };
+}
+
+// A driven line can move, split or merge turns relative to the live spline.
+// Only a unique, same-direction match within 45 m earns a name. Keep the
+// reconstructed numbering even if the original turn sequence was different.
+function labelTurns(corners, labels, n, lengthM) {
+  const claimed = new Map();
+  for (const {cell, dir, label} of labels) {
+    let pick, best = Infinity;
+    for (const c of corners) {
+      if (c.dir !== dir) continue;
+      const d = Math.abs(Math.round(c.pos * n) - cell);
+      const gap = Math.min(d, n - d);
+      if (gap < best) { best = gap; pick = c; }
+      else if (gap === best) pick = null;
+    }
+    if (pick && best * lengthM <= 45 * n) claimed.set(pick, claimed.has(pick) ? null : label);
+  }
+  corners.forEach((c, i) => {
+    c.tag = c.name = 'T' + (i + 1);
+    const nickname = claimed.get(c);
+    if (nickname) {
+      c.nickname = nickname;
+      c.name += ' · ' + nickname;
+    }
+  });
 }
 
 // Same curvature, same-direction merge and apex rules as Track.build. The
 // saved reference is a driven path, so these turns approximate the AI line.
-function circuit(lap, flip) {
+function circuit(lap, flip, labels = []) {
   const x = lap.x.map(v => v * flip), z = lap.z, n = x.length;
   const wrap = i => (i % n + n) % n;
   const track = x.flatMap((v, i) => [v, z[i]]);
@@ -119,7 +166,7 @@ function circuit(lap, flip) {
       to: wrap(start + to), x: x[apex], z: z[apex], pos: apex / n });
   }
   corners.sort((a, b) => a.pos - b.pos);
-  corners.forEach((c, i) => { c.name = 'T' + (i + 1); });
+  labelTurns(corners, labels, n, lengthM);
   return { track, corners, lengthM };
 }
 
@@ -140,7 +187,7 @@ function readSession(text, comboText, version) {
   const ref = teacher || best, line = ref || laps[0];
   const refName = teacher ? 'Teacher' : best ? 'Session best' : null;
   const replay = {
-    ...circuit(line, flip), mode: 'real', version, reconstructed: false, telemetryOnly: true,
+    ...circuit(line, flip, session.labels), mode: 'real', version, reconstructed: false, telemetryOnly: true,
     fps: 15, teacherMs: ref?.ms ?? null, refName, carMs: null, laps: [], frames: [],
     hud: [460, 390], says: [], palette: [], calls: [], runs: [],
     zone: line.v.map((_, i) => line.brake[i] > .1 ? 'b' : line.gas[i] >= .9 ? 'g' : 'c').join('')
@@ -180,10 +227,10 @@ function readSession(text, comboText, version) {
   return { replay, car, track, warning };
 }
 
-// Only generated numeric data, enums and fixed labels reach the script.
+// Substitute the audio slot before user labels enter the document.
 // File names, track/car IDs and raw log lines are never interpolated.
 function reviewDocument(template, replay) {
   if (!template.includes('/*REPLAY*/null')) throw new Error('Missing replay viewer. Extract the full release.');
-  return template.replace('/*REPLAY*/null', () => JSON.stringify(replay).replace(/</g, '\\u003c'))
-    .replace('/*AUDIO*/null', '{}');
+  return template.replace('/*AUDIO*/null', '{}')
+    .replace('/*REPLAY*/null', () => JSON.stringify(replay).replace(/</g, '\\u003c'));
 }

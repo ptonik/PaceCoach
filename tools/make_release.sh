@@ -10,7 +10,7 @@ mkdir -p "$OUT/PaceCoach"
 cp manifest.ini icon.png PaceCoach.lua PaceCoach-main.lua README.md LICENSE "$OUT/PaceCoach/"
 cp -R src sounds "$OUT/PaceCoach/"
 mkdir -p "$OUT/PaceCoach/docs"
-cp docs/academy-preview.png docs/driver-study.md "$OUT/PaceCoach/docs/"
+cp docs/instinct-preview.png docs/driver-study.md docs/circuit-names.md "$OUT/PaceCoach/docs/"
 mkdir -p "$OUT/PaceCoach/tools"
 cp tools/driver-study.html "$OUT/PaceCoach/tools/"
 cp -R extras/PaceCheck "$OUT/PaceCheck"
@@ -21,7 +21,10 @@ import base64, json, pathlib, sys
 tools = pathlib.Path('tools')
 shell = (tools / 'review.html').read_text(encoding='utf-8')
 reader = (tools / 'session_reader.js').read_text(encoding='utf-8')
-player = base64.b64encode((tools / 'replay.html').read_bytes()).decode('ascii')
+template = (tools / 'replay.html').read_text(encoding='utf-8')
+assert template.count('/*PIT_CHAT*/') == 1
+page = template.replace('/*PIT_CHAT*/',(tools / 'pit_chat.js').read_text(encoding='utf-8'))
+player = base64.b64encode(page.encode('utf-8')).decode('ascii')
 page = shell.replace('/*READER*/', reader).replace("/*PLAYER*/''", json.dumps(player))
 page = page.replace("/*VERSION*/''", json.dumps(sys.argv[2]))
 pathlib.Path(sys.argv[1]).write_text(page, encoding='utf-8')

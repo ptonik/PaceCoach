@@ -71,9 +71,9 @@ end
 -- Queues a clip. urgent = true drops everything waiting and speaks now.
 -- maxAgeS: drop the clip if it has waited longer than this (for cues that
 -- are only worth saying at the moment they apply).
-function Voice.say(clip, volume, urgent, maxAgeS, navigation)
+function Voice.say(clip, volume, urgent, maxAgeS, navigation, turn, origin)
   if not allowed(clip, navigation) then return end
-  if Voice.disabled or not Voice.dir then return end
+  if Voice.disabled or not Voice.dir or (volume and volume <= 0) then return end
   if not Voice.index[clip] then
     Voice.missing = clip                    -- an older sounds folder: stay silent, say so in Diagnostics
     return
@@ -100,7 +100,7 @@ function Voice.say(clip, volume, urgent, maxAgeS, navigation)
       Voice.playing = nil
     end
   end
-  Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS, navigation = navigation }
+  Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS, navigation = navigation, turn = turn, origin = origin }
 end
 
 function Voice.setMode(mode)
@@ -134,6 +134,13 @@ function Voice.update(dt)
     local item = table.remove(Voice.queue, 1)
     if now - item.t <= (item.maxAgeS or MAX_QUEUE_AGE_S) and not Voice.disabled then   -- stale calls are dropped
       if start(item.clip, item.volume) then
+        if item.turn and item.volume > 0 then
+          if item.origin and item.origin.plateauFocus then
+            item.origin.coached = item.origin.coached or {}
+            item.origin.coached[item.turn] = true
+          end
+          if Voice.onInstruction then Voice.onInstruction('voice', item.turn, item.clip) end
+        end
         Voice.playing = { clip = item.clip, navigation = item.navigation, endT = now + (Voice.index[item.clip] or 0.8) + GAP_S }
       end
     end

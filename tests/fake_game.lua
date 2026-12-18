@@ -97,7 +97,7 @@ function Fake.install(opts)
     state.others[i] = { car = c, wheels = w, model = o.model or 'test_car' }
   end
   local sim = strict('sim', keep('sim.', {
-    trackLengthM = opts.lengthM or track.lengthM, isPaused = false, isReplayActive = false,
+    trackLengthM = opts.lengthM or track.lengthM, isPaused = false, isReplayActive = false, isOnlineRace = false,
     carsCount = 1 + #state.others,
   }))
   state.sim = sim

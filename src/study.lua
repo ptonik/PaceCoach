@@ -61,7 +61,11 @@ function Study.remember(entry, app, card)
   if not card or not (card.improved or card.count >= 2) then return end
   if card.id == 'ok' or card.id == 'gain' or card.id == 'slower' then return end
   local c = app.track.corners[card.k]
-  entry.lessonId = card.id
+  local last = app.cornerResults and app.cornerResults[card.k]
+  local data = last and last.detail
+  local missing = data and (data.brakeClipped or data.refBrakeClipped)
+  local brake = card.id == 'brakeEarly' or card.id == 'brakeLate'
+  entry.lessonId = brake and missing and 'checkMarker' or card.id
   entry.lessonTurn, entry.lessonApex, entry.lessonGrid = card.k, c.apexCell, app.track.n
   entry.lessonSide, entry.lessonSignal = c.dir == 'left' and -1 or 1, card.incident and 1 or 0
 end

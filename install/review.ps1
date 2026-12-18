@@ -15,7 +15,9 @@ try {
     $version = $match.Matches[0].Groups[1].Value
     $html = [IO.File]::ReadAllText((Join-Path $root 'tools\review.html'), $utf8)
     $reader = [IO.File]::ReadAllText((Join-Path $root 'tools\session_reader.js'), $utf8)
-    $player = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'tools\replay.html')))
+    $template = [IO.File]::ReadAllText((Join-Path $root 'tools\replay.html'), $utf8)
+    $chat = [IO.File]::ReadAllText((Join-Path $root 'tools\pit_chat.js'), $utf8)
+    $player = [Convert]::ToBase64String($utf8.GetBytes($template.Replace('/*PIT_CHAT*/', $chat)))
     $html = $html.Replace('/*READER*/', $reader).Replace("/*PLAYER*/''", "'$player'").Replace("/*VERSION*/''", "'$version'")
   }
 

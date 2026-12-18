@@ -72,6 +72,9 @@ function Report.build(d)
   if d.profile then add('  Driver   ' .. d.profile) end
   if d.check then add('  Check    ' .. d.check) end
   if d.school then add('  School   ' .. d.school) end
+  if d.identity then add('  Profile  ' .. d.identity) end
+  if d.predictions then add('  Reads    ' .. d.predictions) end
+  if d.refresher then add('  Practice ' .. d.refresher) end
 
   if d.focus then
     add()

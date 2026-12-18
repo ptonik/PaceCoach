@@ -3,6 +3,7 @@
 -- No calls to the game, network or filesystem. Asking never changes a setting.
 local U = require('src/util')
 local Learning = require('src/learning')
+local Names = require('src/circuit_names')
 local E = {}
 
 local function number(n)
@@ -179,6 +180,18 @@ function E.ask(app, question, previous)
   question = tostring(question or ''):sub(1, 180):gsub('%c', ' '):match('^%s*(.-)%s*$')
   local q = (' ' .. question:lower():gsub('[^%w]+', ' ') .. ' '):gsub(' +', ' ')
   local explicit = tonumber(q:match(' t%s*(%d+) ') or q:match(' turn (%d+) ') or q:match(' corner (%d+) '))
+  if not explicit then
+    local named,matches = Names.find(app.track,question)
+    if matches then
+      local turns={}
+      for _,j in ipairs(matches) do turns[#turns+1]='T'..j end
+      local answer=say('Which part?', 'That name covers '..table.concat(turns,', ')..'.',
+        'Ask again with a T number for the precise split.', 'Track')
+      answer.question,answer.topic=question,'turn'
+      return answer
+    end
+    explicit=named
+  end
   local topic = intent(q)
   if previous and previous.topic == 'best' and explicit and (q:match('^ what about ') or q:match('^ and ')) then
     topic = 'best'
@@ -244,6 +257,11 @@ function E.ask(app, question, previous)
       'Try "Why am I slow at T2?" or choose a question below.')
   end
   if topic == 'trail' and result.tab == 'School' then result.chapter = 5 end
+  if result.k and corners[result.k] and corners[result.k].nickname then
+    local t=corners[result.k]
+    result.title = result.title:gsub('^T'..result.k..' ',function() return t.name..' ' end)
+    if not result.title:find(t.nickname,1,true) then result.title = result.title..'   /   '..t.nickname end
+  end
   result.question, result.topic = question, topic
   return result
 end

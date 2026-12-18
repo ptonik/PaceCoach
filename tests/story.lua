@@ -2,10 +2,8 @@
 -- the coach said and showed, moment by moment.
 --   luajit tests/story.lua [laps]
 --
--- The driver is a simulated learner with a different weakness in every
--- corner. After each lap the learner does what the coach asked for in the
--- focus corner, and nothing else, so the printout shows the lesson plan at
--- work: one corner at a time until the lap is clean.
+-- Only delivered focus instructions reach the synthetic driver. See
+-- tests/learner.lua for how it translates them into a delayed response.
 
 local here = debug.getinfo(1, 'S').source:sub(2):match('^(.*)/[^/]*$') or '.'
 local root = here .. '/..'
@@ -17,6 +15,7 @@ local Recorder = require('src/recorder')
 local Reference = require('src/reference')
 local Synth = require('synth')
 local Fake = require('fake_game')
+local Learner = require('learner')
 local Story = {}
 
 Story.QUICK = { latG = 1.3, brakeG = 1.2, accelG = 0.45, vmaxMs = 70 }
@@ -38,42 +37,6 @@ end
 -- The car can do more than the teacher asks of it: this much more cornering
 -- grip (as a factor) and this much braking, in g.
 Story.CAR = { lat = 1.09, brakeG = 1.32 }
-
--- What the learner changes when the coach names a corner: the weakness in
--- that corner shrinks by two thirds. When the coach says "find the limit",
--- or is already working against the limit lap, the learner uses a little
--- more of the car there instead.
-function Story.improve(flaws, k, base, mode)
-  local f = flaws[k]
-  if mode then
-    f = f or {}
-    flaws[k] = f
-    local step = (mode == 'push') and 0.4 or 0.67
-    local lat, brake = f.lat or 1, f.brake or base.brakeG
-    f.lat = lat + (Story.CAR.lat - lat) * step
-    f.brake = brake + (Story.CAR.brakeG - brake) * step
-    f.coastM, f.off, f.earlyGas, f.lift = nil, nil, nil, nil
-    return
-  end
-  if not f then return end
-  if f.brake then
-    f.brake = f.brake + (base.brakeG - f.brake) * 0.67
-    if base.brakeG - f.brake < 0.04 then f.brake = nil end
-  end
-  if f.lat then
-    f.lat = f.lat + (1 - f.lat) * 0.67
-    if 1 - f.lat < 0.02 then f.lat = nil end
-  end
-  if f.coastM then
-    f.coastM = f.coastM * 0.33
-    if f.coastM < 5 then f.coastM = nil end
-  end
-  if f.off then
-    f.off = f.off * 0.33
-    if math.abs(f.off) < 0.6 then f.off = nil end
-  end
-  f.earlyGas, f.lift = nil, nil
-end
 
 -- The lap this car can really do: every corner at the car's own limit. The
 -- app cannot know this number; the simulation does, which is what makes it
@@ -124,6 +87,14 @@ function Story.run(opts)
   local st, frame = {}, 0
   local laps, lapsHeard = {}, 0
   local plan = Synth.plan(world, base, flaws)
+  -- The driver has no access to app state or unplayed recommendations.
+  local learner = Learner.new(opts.learner, flaws, base, Story.CAR, world)
+  state.learner = learner
+  local voice = require('src/voice')
+  local function delivered(channel, k, payload)
+    learner:observe(channel, k, payload)
+  end
+  app.onInstruction, voice.onInstruction = delivered, delivered
   local want = opts.laps or 8
   -- Drive until the app has summed up the last lap (it does so a moment
   -- after the line), with a hard stop one lap later in case it never does.
@@ -134,6 +105,9 @@ function Story.run(opts)
     state.frame = frame
     state.officialLapMs = st.lastLapMs or 0
     Fake.drive(s)
+    if opts.learn ~= false and learner:frame(s) then
+      plan = Synth.plan(world, base, flaws)
+    end
     script.update(s.dt)
     if opts.onFrame then opts.onFrame(app, state, s, lapIndex) end
     if opts.windows ~= false then
@@ -147,24 +121,12 @@ function Story.run(opts)
     end
     if app.lastError then error('app error at frame ' .. frame .. ': ' .. app.lastError) end
     if app.lapNumber > lapsHeard then
-      -- The app has just summed up a lap. The learner listens, and from here
-      -- on does what was asked in the focus corner.
       lapsHeard = app.lapNumber
       laps[lapsHeard] = app.laps[#app.laps].timeMs
       if opts.onLap then opts.onLap(app, state, lapsHeard, laps[lapsHeard], flaws) end
-      local focus = app.lesson and app.lesson.focus
-      -- No back channel from the hidden lesson planner. A scripted
-      -- practice response is allowed only after a guided, usable attempt.
-      local finished = app.laps[#app.laps]
-      local modeHere = focus and (finished.plan and finished.plan[focus.k] or finished.help)
-      if focus and opts.learn ~= false and finished.quality == 'clean'
-          and finished.help ~= 'solo' and finished.help ~= 'memory' and modeHere == 'guided' then
-        local mode = (focus.id == 'push' and 'push') or (app.coachLabel == 'limit' and 'limit') or nil
-        Story.improve(flaws, focus.k, base, mode)
-        plan = Synth.plan(world, base, flaws)
-      end
     end
   end
+  app.onInstruction, voice.onInstruction = nil, nil
   return app, state, laps, world
 end
 

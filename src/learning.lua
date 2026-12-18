@@ -318,6 +318,9 @@ function Learning.review(passes, mph)
 end
 
 function Learning.reminder(id)
+  if id == 'checkMarker' then
+    return 'Brake marker', 'Braking had already started in the recording. Can you identify the board you used?'
+  end
   local rule = id == 'offTrack' and recovery(false) or rules[id]
   if rule then return rule.title, rule.check end
 end

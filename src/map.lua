@@ -28,7 +28,7 @@ function Map.prepare(track)
     end
     local apex = pts[c.apexCell]
     m.corners[#m.corners + 1] = {
-      xs = xs, zs = zs, count = count, name = c.name, severity = c.severity,
+      xs = xs, zs = zs, count = count, name = c.tag or c.name, title = c.nickname and c.name, severity = c.severity,
       apexX = apex.x, apexZ = apex.z, index = c.index,
     }
   end
@@ -126,6 +126,13 @@ end
 -- turn change every frame. Resizing either view never evicts the other.
 function Map.draw(m, x, y, w, h, carX, carZ, highlight, labelSize)
   if not m or math.min(w, h) < 80 then return end
+  local activeName = m.corners[highlight] and m.corners[highlight].title
+  if activeName and h >= 110 then
+    local size = G.fitSize(activeName,14,w-14)
+    G.rect(x,y+h-23,x+w,y+h,C.cardBg,4)
+    G.textCenter(activeName,size,x+w/2,y+h-21,C.yellow)
+    h = h-25
+  end
   local size = math.min(labelSize or 12, U.clamp(math.floor(math.min(w, h) / 18), 11, 16))
   local slot = (x == 0 and y == 0) and 1 or 2
   local l = m.layouts[slot]

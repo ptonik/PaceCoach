@@ -203,7 +203,7 @@ local function ghostAt(lapTimeMs)
   return p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u
 end
 
-local app, state, laps
+local app, state, laps, namedTrack
 runOpts.onFrame = function(a, st, s, lapIndex)
     if not hooked then
       hooked = true
@@ -213,6 +213,10 @@ runOpts.onFrame = function(a, st, s, lapIndex)
     st.window.x, st.window.y = 460, 390
     -- The app checks this flag a quarter-second after the timing line.
     if real then
+      if a.track and a.track ~= namedTrack then
+        real.labelTrack(a.track)
+        namedTrack = a.track
+      end
       st.car.isLastLapValid = real.valid[lapIndex - 1] ~= false
       a.playbackMap = real.helpMap[lapIndex]
       a.playbackHelp = real.help[lapIndex] or real.help[#real.laps]
@@ -293,10 +297,12 @@ for i = 1, n, 2 do
   zone[#zone + 1] = z
 end
 local corners = {}
-for _, c in ipairs(world.corners) do
+for i, c in ipairs(world.corners) do
   local apex = world.points[c.apexCell]
-  corners[#corners + 1] = string.format('{"name":%s,"dir":%s,"sev":%s,"from":%d,"to":%d,"x":%s,"z":%s,"pos":%.6f}',
-    str(c.name), str(c.dir), str(c.severity), math.floor((c.startCell - 1) / 2), math.floor((c.endCell - 1) / 2),
+  local extra = c.nickname and (',"nickname":' .. str(c.nickname)) or ''
+  corners[#corners + 1] = string.format('{"name":%s,"tag":%s%s,"dir":%s,"sev":%s,"from":%d,"to":%d,"x":%s,"z":%s,"pos":%.6f}',
+    str(c.name), str(c.tag or ('T' .. i)), extra, str(c.dir), str(c.severity),
+    math.floor((c.startCell - 1) / 2), math.floor((c.endCell - 1) / 2),
     num(apex.x), num(apex.z), (c.apexCell - 1) / n)
 end
 

@@ -10,12 +10,32 @@ on your own.
 
 [Install](#install) · [First drive](#first-run-checklist) · [Drive without cues](#drive-without-cues) · [Learn from a mistake](#learn-from-a-mistake) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
 
-![Earlier and later passes through T2, with the brakes, throttle, ghost and a separate Solo trend.](docs/academy-preview.png)
+![Read the lap before revealing the times. The three traces and chase view use the scripted learner's recorded passes.](docs/instinct-preview.png)
 
-*Scripted demo, laps 6 and 8. Both cars are at the apex. The white outline
-shows where the earlier car was at the same elapsed time. Across two groups
-of three Adaptive laps, the median T2 time fell by 0.60 s. Later, the two
-Solo medians were identical.*
+*Lap four. Which turn cost you the most time? Pick a turn, then call what
+you felt. The replay reveals both answers together.*
+
+## Instinct · 0.14
+
+- **Coach** asks for two predictions before the pit debrief when the traces
+  are clear. A correct guess earns credit for the turn and the measured
+  difference. “Not sure” records an attempt. Skipping leaves the score
+  untouched. Turn questions off under **More → Settings**.
+- **Driver** keeps a portrait of your most recent 12 clean laps here. It
+  looks for recurring patterns, tracks how much radio you actually hear,
+  and separates your Solo reads from your overall accuracy. The challenge
+  logbook includes One Shot, The Professor and Sunday Driver.
+- **Still got it?** appears before old hints on your next visit. Take three
+  quiet laps or resume coaching. If you drive off, the existing choice
+  resumes. A cold comparison waits for a new visit.
+- **Stuck at the same pace?** Ten comparable clean laps with a repeated
+  difference can unlock a two-lap refresher. Only the selected turn gets
+  coached. Three Solo laps follow. If there is no matched Solo baseline,
+  three more come first. A missed cue, changed reference or compromised
+  comparison stops the check without claiming a gain.
+- **[Named turns](docs/circuit-names.md)** follow your installed layout.
+  Find Duża Patelnia on Tor Poznań or the Karussell on the Nürburgring.
+  Try the Polish aliases in **More → Track** and **Ask**.
 
 ## A first session
 
@@ -39,7 +59,7 @@ Solo medians were identical.*
 **School** covers grip and balance, threshold braking, apex choice, throttle,
 brake release, linked turns, racecraft and independent pace. Getting the
 question right, logging an experiment and passing a measured check are
-separate. Racecraft is a knowledge check. Five challenges include three
+separate. Racecraft starts with a knowledge check. Five School challenges include three
 repeatable exits, a frozen personal target and a three-lap graduation drive.
 In Settings, **Chase my best** switches the on-track lead car to the best
 saved before this session. It stays hidden on Solo laps.
@@ -57,6 +77,16 @@ wetness, grip, assists and your optional setup name where available.
 A known mismatch blocks a pace verdict. Unknown fields are disclosed.
 The rolling **Progress** medians are descriptive and use all eligible Solo
 laps. Use **Driver** for the stricter comparison.
+
+## Practise with another car
+
+In an offline session with AI, open **School → Race** while parked. Answer
+the question and choose **Follow**, **Share** or **Order change**. If the
+encounter happens naturally, return to School after a valid lap. You can
+compare the estimated gap to the same AI car at entry, apex and exit.
+There is no in-car instruction to overtake. Contact, clearance and race
+position cannot be inferred from these measurements. The exercise needs
+offline status, AI identification and live positions. It stays off in Solo.
 
 ## Drive without cues
 
@@ -131,20 +161,23 @@ In the 30-lap demo, the first hairpin costs 1.47 seconds. The recording
 starts after braking begins. Even when the time improves, the coach
 cannot verify where braking started. Look for an explanation at T2 instead.
 
-> **Preview build · 0.13.0**
+> **Preview build · 0.14.0**
 >
-> The learner is scripted to respond to Guided practice at a specific turn.
-> It gets no hidden lesson in Solo. These numbers test the software.
+> The synthetic driver sees a fully rendered focus instruction or a spoken
+> cue that actually starts. Muted Guided and Solo receive the same input.
+> A second driver model can forget, experiment independently and tire.
+> These runs test software behaviour.
 > Human learning and Windows compatibility still need validation. The
 > [pilot plan](docs/driver-study.md) and [local score sheet](tools/driver-study.html)
-> cover 20–30 drivers, equal practice time and delayed Solo checks.
+> assign 21–30 participants in trios to Auto, Guided and Solo practice,
+> then compare their driving without help.
 > If something looks wrong, include Diagnostics and the
 > [session report](#the-session-report).
 
 ## Learn from a mistake
 
-**What would you bet on?** One pass enters the hairpin at 69 km/h, the other
-at 76. Both reach the apex at 50. Which leaves faster? In the [offline
+**What would you bet on?** Two passes reach the same apex speed after
+different entries. Which leaves faster? In the [offline
 replay](#replaying-a-session), choose **Read the lap → Try it** and make
 your call. Jump between the two runs after the reveal. Check the time through
 the segment too. The fastest exit and the fastest segment can tell different
@@ -546,6 +579,18 @@ Use **[** and **]** to switch laps at the same spot. Compare the solid pedal
 traces with the dashed reference and check your exit speed. **Space** pauses
 playback. **Shift + Left/Right** steps a frame. Click a caption to hear it again.
 
+**Call the lap** opens a blind comparison when the recording supports it.
+Choose a turn and a measured signal, or skip to the debrief. The score for
+this browser exercise lasts for the page visit. The chase camera renders
+the logged motion against stylized scenery. A browser with canvas capture
+and WebM recording can save a silent vertical highlight locally.
+
+**Ask** in the replay answers a limited set of questions from the local
+measurements after the reveal. Typed questions work offline. Read-aloud
+requires an installed English voice. Mic input is optional and appears
+only in a supported top-level secure page with an on-device English pack.
+There is no network recognition fallback.
+
 **First Solo** jumps to the first quiet lap in a mixed session. The
 **Driving solo** strip lets you replay any lap by assistance level. Its
 statistics use only the laps in that file. Older recordings without mode
@@ -668,6 +713,11 @@ Your laps and your history are saved in `Documents\Assetto Corsa\PaceCoach\`,
 a few small files per car and track. Updating or reinstalling the app does
 not touch them.
 
+The personal notebook uses `driver-profile.txt` for clean laps,
+`driver-reads.txt` for the latest 200 prediction outcomes and
+`driver-challenges.txt` for dated achievements. Keep separate data folders
+when sharing a simulator. The pilot instructions cover this setup.
+
 ## For tinkering
 
 The `tests`, `tools`, `install` and `extras` folders are not used by the
@@ -690,6 +740,16 @@ luajit tests/engineer.lua       # pit questions and comparison rules
 node tests/debrief.cjs          # matched playheads, local ghost and trend
 node tests/review.cjs           # local import and reconstruction
 node tests/driver-study.cjs     # allocation, data entry and pilot analysis
+luajit tests/racecraft.lua      # offline AI, sampling and invalid-lap guards
+luajit tests/diagnosis.lua      # two blind predictions, clarity checks and scoring
+luajit tests/identity.lua       # recent history, strengths and repeat patterns
+luajit tests/return_check.lua   # first screen, pit exit and three Solo laps
+luajit tests/plateau.lua        # cue delivery and recheck
+luajit tests/challenges.lua     # achievements, dates and frozen targets
+luajit tests/circuit_names.lua  # aliases, layouts, display and saved anchors
+luajit tests/retention.lua 42   # synthetic controls, 20 practice and six quiet laps
+node tests/instinct.cjs         # blind comparisons and chase camera
+node tests/pit_chat.cjs         # offline answers and local-only speech
 luajit tests/solo_split.lua     # comparable corner segments
 luajit tests/independence_board.lua  # progress display and text fallback
 node tests/independence.cjs     # replay trends, radio transitions and seeking

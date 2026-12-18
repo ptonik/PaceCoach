@@ -6,6 +6,7 @@ local Sim = require('src/sim')
 local Settings = {}
 
 Settings.defaults = {
+  readLap = true,        -- two predictions before the pit debrief
   setupLabel = '',       -- optional driver-supplied setup name for matched tests
   calmRadio = true,      -- keep the radio clear outside the focus turn
   beginner = true,      -- one piece of information at a time

@@ -17,9 +17,14 @@ local Recall = require('src/recall')
 local Independence = require('src/independence')
 local Support = require('src/support')
 
+local Names = require('src/circuit_names')
 local Driver = require('src/profile_panel')
 local School = require('src/school_panel')
 local Ask = require('src/engineer_panel')
+local Diagnosis = require('src/diagnosis_panel')
+local Portrait = require('src/identity_panel')
+local ChallengePanel = require('src/challenges_panel')
+local Refresher = require('src/plateau_panel')
 local Panel = { tab = 'Coach' }
 local TABS = { 'Coach', 'Learn', 'Progress', 'Driver', 'School', 'Ask' }
 local MORE = { 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
@@ -58,7 +63,7 @@ local function speedText(kmh, mph)
   return string.format('%d km/h', U.round(kmh))
 end
 
-local function trackTab(app, W)
+local function trackTab(app, W, openTab)
   if app.state == 'noline' then
     paragraph(S.status.noLine, W)
     return
@@ -77,13 +82,42 @@ local function trackTab(app, W)
   line(string.format('%d corners, %.0f m. Colour shows how sharp each one is.',
     #app.track.corners, app.track.lengthM), C.dim)
   gap()
-  for _, c in ipairs(app.track.corners) do
-    local est = c.vTargetMs and ('about ' .. speedText(c.vTargetMs * 3.6, app.settings.mph)) or ''
-    line(string.format('%s   %s %s   radius %d m, turns %d deg   %s',
-      c.name, S.severityLower[c.severity], S.dirLower[c.dir],
-      U.round(c.minRadiusM), U.round(c.angleDeg), est),
-      G.severityColor[c.severity])
+  if (app.track.namedCount or 0) > 0 then
+    line(string.format('%d named turns   /   T numbers follow the detected line.',app.track.namedCount),C.cyan)
+    paragraph('Names come from the active layout. A ~ marks an approximate guide name. Ask accepts a name or the T number.',W-24)
+    if (app.car.speedKmh or 0)<=5 and Sim.has['ui.inputText'] then
+      ui.text('Find a turn')
+      local ok,value=pcall(ui.inputText,'##PaceCoachCornerSearch',app.turnSearch or '')
+      if ok and type(value)=='string' then
+        app.turnSearch=value:sub(1,80)
+        if app.turnSearch~='' then
+          ui.sameLine()
+          if ui.button('Clear') then app.turnSearch='' end
+        end
+      end
+    end
+    gap()
   end
+  local filter=(app.car.speedKmh or 0)<=5 and app.turnSearch or ''
+  local matches=0
+  for _, c in ipairs(app.track.corners) do
+    if filter=='' or Names.includes(c,filter) then
+      matches=matches+1
+      local est = c.vTargetMs and ('about ' .. speedText(c.vTargetMs * 3.6, app.settings.mph)) or ''
+      if c.nickname then
+        local label=(c.nameSource == 'guide' and '~ ' or '') .. c.name
+        if (app.car.speedKmh or 0)<=5 then
+          if ui.button(label) then openTab('Learn',c.index) end
+        else line(label,C.white) end
+        if c.aliases then paragraph('Also called ' .. table.concat(c.aliases,' / '),W-24) end
+      end
+      line(string.format('%s   %s %s   radius %d m, turns %d deg   %s',
+        c.tag or c.name, S.severityLower[c.severity], S.dirLower[c.dir],
+        U.round(c.minRadiusM), U.round(c.angleDeg), est),
+        G.severityColor[c.severity])
+    end
+  end
+  if matches==0 and filter~='' then line('No matching turn here.',C.dim) end
   gap()
   paragraph('Speeds are cautious estimates. They rise as the app sees how much grip this car really has.', W)
 end
@@ -814,6 +848,10 @@ local function progressTab(app, W)
     gap()
   end
   cornerBoard(app, W)
+  if app.plateau and app.plateau.active then
+    paragraph('Finish the refresher or stop it in Coach to change modes.',W-24)
+    return
+  end
   if (app.profile and app.profile.active) or (app.school and app.school.active and app.school.active.solo) then
     paragraph('Finish the current Solo exercise or cancel it in Driver or School to change modes.',W - 24)
     return
@@ -822,7 +860,21 @@ local function progressTab(app, W)
   for i, choice in ipairs({ 'auto', 'guided', 'solo' }) do
     if i > 1 then ui.sameLine() end
     local title = Support.names[choice] or 'Auto'
-    if ui.button(s.choice == choice and ('[ ' .. title .. ' ]') or title) then s:select(choice) end
+    if ui.button(s.choice == choice and ('[ ' .. title .. ' ]') or title) then
+      s:select(choice)
+      -- A parked driver can leave the pits already in Solo. Never relabel
+      -- a partially driven lap. Mid-lap changes still wait for the line.
+      local lap = app.recorder and app.recorder.lap
+      if lap and (lap.filled or 0) == 0 and (app.car.speedKmh or 0) <= 1
+          and not app.pendingLap and not app.recall and not app.settings.repeatCorner
+          and not app.playbackHelp then
+        s:startLap(lap,false,false)
+        if app.fade then app.fade:plan(lap,nil,#s.rows<3) end
+        app.cueMode = lap.help
+        Voice.setMode(app.cueMode)
+        app.tip,app.liveCue = nil,nil
+      end
+    end
   end
   gap()
   if app.settings.repeatCorner then
@@ -922,6 +974,7 @@ end
 local function settingsTab(app, W)
   toggle(app, 'beginner', 'Beginner HUD (one thing at a time)')
   toggle(app, 'showTips', 'Show mistake tips')
+  toggle(app, 'readLap', 'Ask me to read my lap before the pit debrief')
   toggle(app, 'voice', 'Spoken corner callouts')
   toggle(app, 'calmRadio', 'Quiet radio in Auto (technique calls at the focus turn)')
   if app.helpButton and Sim.has['vec2'] then
@@ -951,7 +1004,9 @@ local function settingsTab(app, W)
     Voice.say(app.settings.brakeBeep and 'beep' or 'brake', app.settings.voiceVolume, true)
   end
   gap()
-  toggle(app, 'repeatCorner', 'Corner repeat: put me back before the focus corner after each attempt')
+  if not (app.plateau and app.plateau.active) then
+    toggle(app, 'repeatCorner', 'Corner repeat: put me back before the focus corner after each attempt')
+  end
   if app.repeatButton and Sim.has['vec2'] then
     ui.text('Button to switch corner repeat on and off:')
     pcall(app.repeatButton.control, app.repeatButton, vec2(220, 0))
@@ -1063,14 +1118,28 @@ local function diagnosticsTab(app, W)
   end
 end
 
+local function navigate(app,name,k)
+  if name == 'Learn' then openLesson(app,k) else Panel.tab = name end
+end
+
 function Panel.draw(app)
   local win = ui.windowSize()
   local W = win.x
+  local function openTab(name,k) navigate(app,name,k) end
+  if app.returnCheck and app.returnCheck:panel(app,W,openTab) then return end
+  local d = app.diagnosis
+  local parked = (app.car.speedKmh or 0) <= 5
+  if parked and d and d.pending and Panel.offered ~= d.pending and app.settings.readLap then
+    Panel.tab, Panel.offered = 'Coach', d.pending
+  end
   if Sim.has['ui.button'] and Sim.has['ui.sameLine'] then
     local function row(items, primary)
       for i,name in ipairs(items) do
         if i > 1 and not (i == 5 and W < 510) then ui.sameLine() end
         if ui.button(Panel.tab == name and ('[ ' .. name .. ' ]') or name) then
+          -- Opening another panel opts out before any timing evidence can
+          -- be seen. A skipped challenge never changes the accuracy score.
+          if name ~= 'Coach' and d then d:skip() end
           Panel.tab, Panel.more = name, not primary
         end
       end
@@ -1094,19 +1163,29 @@ function Panel.draw(app)
   if tab == 'Progress' then
     progressTab(app, W)
   elseif tab == 'Driver' then
+    Portrait.draw(app,W,openTab)
+    ChallengePanel.draw(app,W,openTab)
     Driver.draw(app,W)
   elseif tab == 'School' then
     School.draw(app,W)
   elseif tab == 'Ask' then
-    Ask.draw(app,W,function(name,k)
-      if name == 'Learn' then openLesson(app,k) else Panel.tab = name end
-    end)
+    Ask.draw(app,W,openTab)
   elseif tab == 'Coach' then
+    if parked and d and (d.pending or d.result) and app.settings.readLap then
+      Diagnosis.draw(app,W,openTab)
+      if d.result and app.challenges then app.challenges:read(app) end
+      return
+    end
+    if Refresher.draw(app,W,openTab) and app.plateau.active then return end
+    if app.plateau and app.plateau.active then
+      paragraph(app.plateau:summary(),W-24)
+      return
+    end
     coachTab(app, W)
   elseif tab == 'Learn' then
     learnTab(app, W)
   elseif tab == 'Track' then
-    trackTab(app, W)
+    trackTab(app, W, openTab)
   elseif tab == 'Teacher' then
     teacherTab(app, W)
   elseif tab == 'Laps' then

@@ -35,7 +35,7 @@ local CAR_OPTIONAL = {
 }
 local WHEEL_OPTIONAL = { 'slipRatio', 'slipAngle', 'position' }
 local SIM_ESSENTIAL = { 'trackLengthM' }
-local SIM_OPTIONAL = { 'isPaused', 'isReplayActive', 'carsCount' }
+local SIM_OPTIONAL = { 'isPaused', 'isReplayActive', 'carsCount', 'isOnlineRace' }
 local AC_ESSENTIAL = { 'getCar', 'getSim' }
 local AC_OPTIONAL = {
   'trackProgressToWorldCoordinate', 'hasTrackSpline', 'getTrackFullID', 'getTrackID',
@@ -207,6 +207,8 @@ function Sim.readSim(out)
   local has = Sim.has
   out.trackLengthM = sim.trackLengthM
   out.paused = has['sim.isPaused'] and sim.isPaused == true or false
+  out.online = nil
+  if has['sim.isOnlineRace'] then out.online = sim.isOnlineRace == true end
   out.replay = has['sim.isReplayActive'] and sim.isReplayActive == true or false
   return out
 end
@@ -290,6 +292,21 @@ function Sim.trackId()
     if ok and id and id ~= '' then return tostring(id) end
   end
   return 'unknown_track'
+end
+
+-- Optional layout metadata. Probe once while building the map. Some
+-- versions supply only the sector lookup, some only the active data file.
+function Sim.cornerLabels()
+  local _,lookup=field(ac,'getTrackSectorName')
+  local _,filename=field(ac,'getTrackDataFilename')
+  local text
+  if type(filename)=='function' then
+    local ok,path=pcall(filename,'sections.ini')
+    if ok and type(path)=='string' and path:lower():match('sections%.ini$') then
+      text=Sim.loadFile(path)
+    end
+  end
+  return type(lookup)=='function' and lookup or nil,text
 end
 
 function Sim.carId()
@@ -480,7 +497,10 @@ function Sim.readTraffic(list, limit)
         list[count] = o
       end
       local p = car.position
-      o.x, o.z = p.x, p.z
+      o.x, o.y, o.z = p.x, p.y, p.z
+      o.index, o.pos, o.speedKmh = i, car.splinePosition, car.speedKmh
+      o.ai = nil
+      if Sim.has['car.isAIControlled'] then o.ai = car.isAIControlled == true end
       o.inPit = (Sim.has['car.isInPitlane'] and car.isInPitlane == true)
         or (Sim.has['car.isInPit'] and car.isInPit == true) or false
     end

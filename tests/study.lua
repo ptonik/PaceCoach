@@ -54,12 +54,12 @@ local app, state = Story.run({ laps = 5, windows = false,
       local card = assert(report.study)
       checkpoint = assert(st.store[a.reference:reportPath(a.trackId, a.carId)])
       assert(checkpoint:find(card.experiment, 1, true) and checkpoint:find(card.check, 1, true))
-      assert(card.k == 1 and card.id == 'brakeEarly' and card.title == 'Hold the marker')
-      assert(card.observed:find('gained 1.03 s', 1, true) and card.observed:find('same brake point'))
+      assert(card.k == 1 and card.id == 'slower' and card.title == 'Check the pattern')
+      assert(card.observed:find('behind the reference', 1, true) and card.why:find('marker is uncertain'))
       p.studyTurn, p.studySource = 1, 'timing'
       panel(st)
       assert(seen(st, 'WHAT TO REPEAT') and not seen(st, 'TRY ONE CHANGE'))
-      assert(a.session.lessonId == card.id and a.session.lessonTurn == 1)
+      assert(a.session.lessonId == 'checkMarker' and a.session.lessonTurn == 1)
     end
   end,
   onFrame = function(a, st, s, lap)
@@ -101,7 +101,7 @@ local checked
 Story.run({ store = state.store, laps = 1, windows = false, onFrame = function(a, st)
   if checked or a.state ~= 'ready' then return end
   local prior = assert(study.previous(a))
-  assert(prior.k == 1 and prior.title == 'Early braking' and prior.question)
+  assert(prior.k == 1 and prior.title == 'Brake marker' and prior.question)
   panel(st, 'Learn')
   assert(seen(st, 'FROM LAST SESSION') and seen(st, prior.title))
   panel(st, 'Revisit T1')

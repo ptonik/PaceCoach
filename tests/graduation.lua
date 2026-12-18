@@ -3,7 +3,7 @@
 package.path = './?.lua;./tests/?.lua;' .. package.path
 local Story = require('story')
 local function run(mode, learn)
-  local a, st, laps = Story.run({laps=30, learn=learn, windows=false,
+  local a, st, laps = Story.run({laps=30, learn=learn, windows=true,
     onFrame=function(app, state)
       if state.frame == 1 then app.support:select(mode) end
     end})
@@ -26,7 +26,58 @@ assert(frozen.fade.turns[4].level == 4, 'one weak corner kept the whole track no
 assert(#full.plays > #fading.plays and training[30] < unassisted[30]-1500)
 assert(adaptive[30] < constant[30]-1500 and auto.support.stats.soloN >= 6)
 assert(math.abs(auto.support.stats.previousMs - auto.support.stats.soloMs) < 2)
-assert(guided.support.stats.soloN == 0 and #auto.lesson.fixed > 0)
+assert(guided.support.stats.soloN == 0 and fading.learner.acted > 0)
+assert(quiet.learner.acted == 0 and quiet.learner.exposed == 0)
+for _,action in ipairs(fading.learner.log) do
+  assert(action.actedAt >= action.due and action.due > action.seenAt)
+  assert(auto.laps[action.lap].help ~= 'solo', 'Solo issued an intervention')
+end
+
+-- Keep the lesson planner active. A rendered tip that does not fit in the
+-- HUD, a muted clip and a missing audio API must be as silent as Solo.
+local function channels(label, hud, audio, expected, length)
+  local app,state,laps = Story.run({laps=length or 5,windows=hud ~= 'hidden',
+    fake=audio=='missing' and {remove={'ac.AudioEvent'}} or nil,
+    onFrame=function(a,st)
+      if st.frame==1 then
+        a.support:select('guided')
+        if audio=='off' then
+          a.settings.voice,a.settings.brakeSound,a.settings.throttleSound=false,false,false
+        elseif audio=='mute' then a.settings.voiceVolume=0 end
+        if hud=='clipped' then st.window.y=40 end
+      end
+    end})
+  local driver=state.learner
+  assert(app.lesson.focus and app.support.mode=='guided')
+  if expected then
+    assert(driver.acted > 0 and laps[#laps] < laps[1]-300, label)
+    for _,a in ipairs(driver.log) do
+      assert(a.channel==expected,label)
+      if expected=='voice' then
+        local heard=false
+        for _,play in ipairs(state.plays) do
+          if play.clip==a.cue and play.volume>0 and math.abs(play.frame/60-a.seenAt)<.001 then heard=true break end
+        end
+        assert(heard,'cue accepted before playback began')
+      else
+        local drawn=false
+        for _,t in ipairs(state.texts) do if t==a.cue then drawn=true break end end
+        assert(drawn,'lesson was not drawn')
+      end
+    end
+  else
+    assert(driver.exposed==0 and driver.acted==0,label)
+    for i,ms in ipairs(laps) do assert(math.abs(ms-unassisted[i])<1,label..' leaked at lap '..i) end
+  end
+  if audio=='off' then assert(#state.plays==0) end
+  print(string.format('%-17s  %.3f -> %.3f   acted on %d',label,laps[1]/1000,laps[#laps]/1000,driver.acted))
+end
+channels('Guided no output','hidden','off',nil,20)
+channels('Guided muted','hidden','mute')
+channels('Guided no audio','hidden','missing')
+channels('Guided clipped','clipped','off')
+channels('Guided visual','shown','off','hud')
+channels('Guided voice','hidden','on','voice')
 
 -- The wheel button must never silently contaminate the pace history.
 local pressed, heard, released, turn

@@ -39,7 +39,10 @@ def embed(obj):
     return json.dumps(obj, separators=(',', ':'), allow_nan=False).replace('<', '\\u003c')
 
 with open('tools/replay.html', encoding='utf-8') as src:
-    before, rest = src.read().split('/*REPLAY*/null')
+    template = src.read()
+with open('tools/pit_chat.js', encoding='utf-8') as chat:
+    assert template.count('/*PIT_CHAT*/') == 1
+    before, rest = template.replace('/*PIT_CHAT*/', chat.read()).split('/*REPLAY*/null')
     middle, after = rest.split('/*AUDIO*/null')
 page = before + embed(data) + middle + embed(audio) + after
 os.makedirs(os.path.dirname(out) or '.', exist_ok=True)

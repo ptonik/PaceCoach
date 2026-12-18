@@ -79,7 +79,7 @@ local app, state = Story.run({ laps = 30, windows = false,
   end,
   onLap = function(a, st, i)
     local r, s = a.laps[#a.laps], a.support
-    local expected = i <= 4 and 'guided' or i <= 20 and 'adaptive' or 'solo'
+    local expected = i <= 4 and 'guided' or i <= 21 and 'adaptive' or 'solo'
     assert(r.quality == 'clean' and r.help == expected, 'wrong attribution at lap ' .. i)
     assert(#r.plan == #a.track.corners)
     local quiet = 0
@@ -92,12 +92,12 @@ local app, state = Story.run({ laps = 30, windows = false,
       assert(r.varied and quiet < #r.plan and not s.rows[i].splits)
       if quiet > 0 then seen.mixed = true end
     end
-    assert(s.stats.guidedN == math.min(4, i) and s.stats.soloN == math.max(0, i - 20))
-    if i < 23 then assert(not s.stats.soloMs and not s.split) end
-    if i < 26 then assert(not s.stats.previousMs) end
+    assert(s.stats.guidedN == math.min(4, i) and s.stats.soloN == math.max(0, i - 21))
+    if i < 24 then assert(not s.stats.soloMs and not s.split) end
+    if i < 27 then assert(not s.stats.previousMs) end
     -- The first three independent laps can be compared with the Guided
     -- set. Check the actual link before the comparison changes at six.
-    if i == 23 then
+    if i == 24 then
       local split = assert(s.split)
       assert(split.against == 'guided')
       local report = st.store[a.reference:reportPath(a.trackId, a.carId)]
@@ -114,16 +114,16 @@ local app, state = Story.run({ laps = 30, windows = false,
 for _, key in ipairs({ 'guided', 'light', 'brake', 'route', 'quiet', 'mixed', 'solo' }) do
   assert(seen[key], 'never observed ' .. key)
 end
-assert(firstQuiet < firstSolo and firstSolo == 21 and calls.guided > 0 and calls.solo == 0)
+assert(firstQuiet < firstSolo and firstSolo == 22 and calls.guided > 0 and calls.solo == 0)
 local s = app.support
 local t = s.stats
-assert(t.clean == 10 and t.attempts == 10 and t.soloN == 10)
+assert(t.clean == 9 and t.attempts == 9 and t.soloN == 9)
 -- The simulated learner can only respond to an instruction it heard.
 -- Once the coach goes quiet there is no new change in this fixture.
 assert(t.soloMs < t.guidedMs and math.abs(t.soloMs - t.previousMs) <= t.previousMs * .001)
 assert(not s.split, 'the earlier Guided comparison must not masquerade as a Solo gain')
 local report = state.store[app.reference:reportPath(app.trackId, app.carId)]
-assert(report:find('10 of 10 recent attempts') and report:find('Solo now steady', 1, true))
+assert(report:find('9 of 9 recent attempts') and report:find('Solo now steady', 1, true))
 assert(not report:find('median T%d+ split'))
 app.car.speedKmh = 0
 local board = panel(state, 'Progress')

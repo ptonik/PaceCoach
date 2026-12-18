@@ -122,7 +122,7 @@ local function snapshot(self, app, lap)
       if finite(d.approachKmh) then turn.approach = U.round(d.approachKmh*10)/10 end
       for i, skill in ipairs(skills) do
         local v = d[skill.field]
-        if finite(v) and not (i == 1 and d.brakeClipped) then turn[i] = U.round(v * 10) / 10 end
+        if finite(v) and not (i == 1 and (d.brakeClipped or d.refBrakeClipped)) then turn[i] = U.round(v * 10) / 10 end
       end
       r.turns[k] = turn
     end
@@ -266,6 +266,8 @@ local function compare(rows, prior)
   return true, missing and 'Some conditions unknown.' or 'Recorded conditions comparable.'
 end
 
+Profile.matchConditions = compare
+
 local function median(rows)
   local a,b,c = rows[1].ms, rows[2].ms, rows[3].ms
   return a+b+c - math.min(a,b,c) - math.max(a,b,c)
@@ -306,7 +308,7 @@ end
 function Profile:arm(app, kind)
   if self.active or app.playbackHelp or not self.path or (app.car.speedKmh or 0) > 5
       or app.pendingLap or app.recall or (app.settings and app.settings.repeatCorner)
-      or (app.school and app.school.active) then return false end
+      or (app.challenges and app.challenges.shot) or (app.racecraft and app.racecraft.active) or (app.plateau and app.plateau.active) or (app.school and app.school.active) then return false end
   local lap = app.recorder and app.recorder.lap
   if kind == 'cold' then
     if self.closed or (lap and (lap.filled or 0) > 0) then return false end
@@ -331,6 +333,9 @@ function Profile:startLap(app, lap)
   self.started = lap
   local t = self.active
   if not t then return end
+  -- A stationary start in the pit box comes with an out-lap. It receives
+  -- no hints and consumes none of the three timed attempts.
+  if not t.current and (app.car.inPit or app.car.inPitlane) then return end
   if t.current and not t.current.complete and not t.current.profileDone and t.current ~= lap
       and (t.current.filled or 0) > 0 then
     self:cancel(app, 'A partial lap interrupted the check.')

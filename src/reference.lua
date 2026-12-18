@@ -18,6 +18,7 @@
 
 local U = require('src/util')
 
+local Names = require('src/circuit_names')
 local Reference = {}
 Reference.__index = Reference
 
@@ -41,6 +42,18 @@ function Reference.encode(data)
   out[#out + 1] = 'car=' .. tostring(data.car)
   out[#out + 1] = 'n=' .. tostring(data.n)
   if data.left then out[#out + 1] = 'left=' .. tostring(data.left) end
+  if data.names then
+    local cells = {}
+    for i,r in pairs(data.names) do
+      if type(i)=='number' and i%1==0 and i>=1 and i<=data.n and type(r)=='table' and
+          (r.dir=='left' or r.dir=='right') and Names.clean(r.label) then cells[#cells+1]=i end
+    end
+    table.sort(cells)
+    for _,i in ipairs(cells) do
+      local r=data.names[i]
+      out[#out+1]='name.'..i..'='..(r.dir=='left' and 'L' or 'R')..'|'..Names.clean(r.label)
+    end
+  end
   if data.grip then
     local lat = {}
     for i, v in ipairs(data.grip.lat or {}) do lat[i] = string.format('%.3f', v) end
@@ -74,6 +87,7 @@ function Reference.encodeLap(name, lap)
   local out = { '[lap ' .. name .. ']' }
   out[#out + 1] = 'timeMs=' .. string.format('%d', U.round(lap.timeMs or 0))
   out[#out + 1] = 'source=' .. tostring(lap.source or 'player')
+  if lap.pedals == 'derived' or lap.pedals == 'measured' then out[#out+1] = 'pedals='..lap.pedals end
   local help, quality, valid = Reference.lapFlags(lap)
   if not valid then out[#out + 1] = 'valid=0' end
   if lap.help or lap.quality then
@@ -104,7 +118,7 @@ function Reference.decode(text)
   if type(text) ~= 'string' or not text:match('^PACECOACH 1') then
     return nil, 'not a PaceCoach file'
   end
-  local data = { laps = {} }
+  local data,seen = { laps = {} },{}
   local lap
   for line in text:gmatch('[^\r\n]+') do
     local name = line:match('^%[lap ([%w_]+)%]$')
@@ -118,6 +132,8 @@ function Reference.decode(text)
           lap.timeMs = tonumber(value)
         elseif key == 'source' then
           lap.source = value
+        elseif key == 'pedals' and (value == 'derived' or value == 'measured') then
+          lap.pedals = (lap.pedals == 'derived' and 'derived' or value)
         elseif key == 'valid' then
           lap.wasValid = lap.wasValid ~= false and value == '1'
         elseif key == 'helpMap' and #value <= 1000 and value:match('^[GLRSM]+$') then
@@ -129,6 +145,16 @@ function Reference.decode(text)
           lap.quality = lap.quality and 'skip' or value
         elseif SCALE[key] then
           lap[key] = numbers(value, SCALE[key])
+        end
+      elseif key and key:match('^name%.[1-9]%d*$') and not lap then
+        local i=tonumber(key:sub(6))
+        local dir,name=value:match('^([LR])|(.+)$')
+        local label=Names.clean(name)
+        if i and i<=(data.n or 0) then
+          data.names=data.names or {}
+          if seen[i] then data.names[i]=nil
+          elseif dir and label then data.names[i]={dir=dir=='L' and 'left' or 'right',label=label} end
+          seen[i]=true
         end
       elseif key == 'track' then
         data.track = value
@@ -231,7 +257,7 @@ end
 -- header: { track =, car =, n =, left = }, chunks: laps already encoded with encodeLap.
 function Reference:saveSession(header, chunks)
   local text = Reference.encode({ track = header.track, car = header.car, n = header.n, left = header.left,
-    laps = {}, chunks = chunks })
+    names = header.names, laps = {}, chunks = chunks })
   return self.save(self:sessionPath(header.track, header.car), text) and true or false
 end
 

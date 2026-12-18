@@ -59,7 +59,7 @@ School.chapters = {
     ask = 'A rival is still alongside at turn-in. What line do you plan?',
     options = { 'Normal hot lap', 'Leave space' }, answer = 2,
     why = 'The usual apex may already belong to another car. Pick a line that leaves room for both cars and a margin for error.',
-    drill = 'In solo practice, imagine a car on the inside. Try a wider arc, then reverse roles. Debrief which exit gave you more options. Knowledge check only.',
+    drill = 'On your own, imagine a car on the inside. Try a wider arc. With offline AI, you can review a real encounter in the pits.',
   },
   {
     title = 'Mastery', skill = 'The quiet lap',
@@ -182,7 +182,7 @@ function School:start(app, solo)
   if self.active or not c.need or (c.ask and not self.known[i]) or app.playbackHelp
       or (app.car and app.car.speedKmh or 0) > 5 then return end
   local function blocked(msg) self.feedback = msg return false end
-  if app.recall or (app.profile and app.profile.active) or (app.settings and app.settings.repeatCorner) then
+  if app.recall or (app.challenges and app.challenges.shot) or (app.racecraft and app.racecraft.active) or (app.plateau and app.plateau.active) or (app.profile and app.profile.active) or (app.settings and app.settings.repeatCorner) then
     return blocked('Finish the other exercise or stop corner repeat first.')
   end
   local k = self.turn or 1

@@ -10,7 +10,7 @@ local Synth, Track = require('synth'), require('src/track')
 local world = Track.build((Synth.line(Synth.rectangle(), 1000)), { cfg = require('src/config').track, leftSign = 1 })
 local files = Story.storeWithTeacher(world)
 local base = 'C:/Users/me/Documents/Assetto Corsa/PaceCoach/ks_synthetic-rect__test_car'
-Story.run({ world = world, store = files, laps = 3, windows = false })
+Story.run({ world = world, store = files, laps = 3, learner = {response = .55}, windows = false })
 
 local session = assert(Reference.decode(files[base .. '.session.txt']))
 local combo = assert(Reference.decode(files[base .. '.txt']))
@@ -53,8 +53,40 @@ local function export(text)
   for time, clip in says:gmatch('%[([%d%.]+),"([%w_]+)"') do
     prompts[#prompts + 1] = { time = tonumber(time), clip = clip }
   end
-  return rows, package.loaded['src/app'], prompts
+  return rows, package.loaded['src/app'], prompts, data
 end
+
+-- Use actual exporter paths for both the reconstructed map and HUD. These
+-- turns are numbered from the replay geometry, not an assumed official map.
+local second = solo.world.corners[2]
+assert(second.name == 'T2' and second.tag == 'T2' and not second.nickname)
+local mark = second.apexCell + 2
+local label = 'Duża Patelnia'
+session.names = { [mark] = {dir=second.dir,label=label} }
+local encoded = Reference.encode(session)
+assert(encoded:find('name.'..mark..'='..second.dir:sub(1,1):upper()..'|'..label,1,true))
+local named = load(false).world.corners[2]
+assert(named.name == 'T2 · '..label and named.nickname == label and named.tag == 'T2')
+local _, namedApp, _, json = export(encoded)
+assert(json:find('"name":"T2 · '..label..'"',1,true) and json:find('"nickname":"'..label..'"',1,true))
+assert(namedApp.track.corners[2].name == named.name)
+session.names[second.apexCell] = {dir=second.dir,label='Another'}
+assert(load(false).world.corners[2].name == 'T2', 'two names converged on one replay turn')
+session.names = nil
+
+local function match(points, anchor, direction)
+  local t = {n=2000,lengthM=1000,corners={}}
+  for _, point in ipairs(points) do
+    t.corners[#t.corners+1] = {dir='left',apexCell=point}
+  end
+  Real.applyNames(t,{n=1000,names={[anchor]={dir=direction or 'left',label='Kurve'}}})
+  return t.corners[1].name,t.corners[#points].name
+end
+local left,right = match({21,181},51)
+assert(left=='T1' and right=='T2','ambiguous midpoint')
+assert(match({21},966)=='T1 · Kurve','wrap across timing line at 45 m')
+assert(match({21},965)=='T1','more than 45 m away')
+assert(match({21},11,'right')=='T1','opposite direction')
 
 local simRows, app = export()
 local help, quality = Reference.lapFlags(app.laps[1])

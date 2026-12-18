@@ -1,6 +1,7 @@
 -- Pit-only school. The diagrams are schematic, never a driving line.
 local G, Sim, U = require('src/gfx'), require('src/sim'), require('src/util')
 local School, Study = require('src/school'), require('src/study')
+local RacePanel = require('src/racecraft_panel')
 local Panel, C = {}, G.colors
 
 local function line(s, color)
@@ -134,7 +135,7 @@ function Panel.draw(app, W)
     return
   end
   if not Sim.has['ui.button'] or not Sim.has['ui.sameLine'] then text(s:summary(), W) return end
-  if not s.active then
+  if not s.active and not (app.racecraft and app.racecraft.active) then
     if ui.button(s.page > School.lessons and 'Back to lessons' or 'Challenges') then
       nav(s, s.page > School.lessons and 1 or School.lessons+1)
     end
@@ -165,6 +166,7 @@ function Panel.draw(app, W)
   end
   line(c.need and 'ON TRACK' or 'SELF REVIEW', C.yellow)
   text(c.drill,W)
+  if s.page==7 then RacePanel.draw(app,W) return end
   if c.turn then selectTurn(app,W,s) end
   results(W,s)
   if s.feedback then text(s.feedback,W,C.cyan) end

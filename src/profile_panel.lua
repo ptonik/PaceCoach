@@ -72,6 +72,15 @@ local function detail(p, app, W)
     if t and t.apex == corner.apexCell then list[#list+1] = 'T' .. k .. '  ' .. ratio(t.hit,t.n) end
   end
   line(Profile.skills[i].name .. '   /   this car and track', C.cyan)
+  local v = app.identity and app.identity:view(app)
+  local t = v and v.skills[i]
+  if t and t.spot then
+    note(fmt('T%d    %s',t.spot.k,t.spot.text),W,C.yellow)
+  elseif t and t.reliable then
+    note(fmt('%d of %d recent passes in range across %d turns.',t.hit,t.n,t.bends),W,C.green)
+  elseif t and v.laps > 0 then
+    note(t.n > 0 and 'No clear recent pattern yet.' or 'No recent samples for this skill.',W)
+  end
   if #list == 0 then note('No measured passes here yet.',W)
   else note(table.concat(list,'     /     '),W,C.white) end
   note('Counts use clean passes against each local reference. References can change. Steering counts extra corrections.',W)
@@ -92,7 +101,8 @@ local function checks(p,app,W)
   end
   if not p.path or app.playbackHelp then return end
   line('DRIVE WITHOUT PROMPTS', C.cyan)
-  if app.recall or (app.settings and app.settings.repeatCorner) or (app.school and app.school.active) then
+  if app.recall or (app.settings and app.settings.repeatCorner) or (app.school and app.school.active)
+      or (app.challenges and app.challenges.shot) or (app.racecraft and app.racecraft.active) or (app.plateau and app.plateau.active) then
     note('Finish the active exercise before starting a check.',W)
     return
   end
@@ -123,8 +133,10 @@ function Panel.draw(app,W)
       or 'Driver history is unavailable on disk.',W,C.orange)
   end
   checks(p,app,W)
+  if p.active then return end
   space()
-  line(fmt('HISTORY   /   %d SESSIONS   /   %d CAR-TRACK PAIRS',p.sessions,p.combos),C.cyan)
+  line(fmt('HISTORY   /   %d %s   /   %d CAR-TRACK %s',p.sessions,p.sessions==1 and 'SESSION' or 'SESSIONS',
+    p.combos,p.combos==1 and 'PAIR' or 'PAIRS'),C.cyan)
   note(p:pattern(),W,C.white)
   tableView(p,W,app.settings and app.settings.mph)
   detail(p,app,W)
