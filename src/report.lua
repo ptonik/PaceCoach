@@ -44,6 +44,18 @@ function Report.build(d)
     if d.focus.proof then add('  Last pass: ' .. d.focus.proof) end
     if d.focus.goal then add('  Goal: ' .. d.focus.goal) end
   end
+  if d.study then
+    local r = d.study
+    add()
+    add(string.format('What to learn at %s  /  %s', r.name, r.title))
+    if not r.incident then
+      add(string.format('  %s, %s. Seen on %d of %d comparable passes.', r.reference, r.split, r.count, r.total))
+    end
+    add('  Observed    ' .. r.observed)
+    add('  Why         ' .. r.why)
+    add('  Try         ' .. r.experiment)
+    add('  Check       ' .. r.check)
+  end
   if d.fixed and #d.fixed > 0 then
     add()
     add('Sorted this session:')

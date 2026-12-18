@@ -63,7 +63,8 @@ end
 -- Queues a clip. urgent = true drops everything waiting and speaks now.
 -- maxAgeS: drop the clip if it has waited longer than this (for cues that
 -- are only worth saying at the moment they apply).
-function Voice.say(clip, volume, urgent, maxAgeS)
+function Voice.say(clip, volume, urgent, maxAgeS, navigation)
+  if Voice.routeOnly and not navigation then return end
   if Voice.disabled or not Voice.dir then return end
   if not Voice.index[clip] then
     Voice.missing = clip                    -- an older sounds folder: stay silent, say so in Diagnostics
@@ -77,7 +78,23 @@ function Voice.say(clip, volume, urgent, maxAgeS)
       Voice.playing = nil
     end
   end
-  Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS }
+  Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS, navigation = navigation }
+end
+
+-- On entering a memory lap, discard even a queued correction from the
+-- previous lap. Route calls and the spotter still have the radio.
+function Voice.setRouteOnly(on)
+  if Voice.routeOnly == on then return end
+  Voice.routeOnly = on
+  if not on then return end
+  for i = #Voice.queue, 1, -1 do
+    if not Voice.queue[i].navigation then table.remove(Voice.queue, i) end
+  end
+  if Voice.playing and not Voice.playing.navigation then
+    local held = Voice.held[#Voice.held]
+    if held then pcall(function() held.event:stop() end) end
+    Voice.playing = nil
+  end
 end
 
 -- True while a clip is playing or waiting.
@@ -96,7 +113,7 @@ function Voice.update(dt)
     local item = table.remove(Voice.queue, 1)
     if now - item.t <= (item.maxAgeS or MAX_QUEUE_AGE_S) and not Voice.disabled then   -- stale calls are dropped
       if start(item.clip, item.volume) then
-        Voice.playing = { clip = item.clip, endT = now + (Voice.index[item.clip] or 0.8) + GAP_S }
+        Voice.playing = { clip = item.clip, navigation = item.navigation, endT = now + (Voice.index[item.clip] or 0.8) + GAP_S }
       end
     end
   end

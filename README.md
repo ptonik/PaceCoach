@@ -1,13 +1,14 @@
 # PaceCoach
 
-**Learn the track. Pick one corner. Get it right twice.**
+**Pick one corner. Get it right twice. Then try it from memory.**
 
 PaceCoach is a co-driver for **Assetto Corsa on PC**. It calls the next turn,
 adapts the brake cue to your speed and picks one change to try on the next lap.
-Start solo or put an AI driver in the same car and learn from their fastest
-clean lap.
+In the pits, you can see which mistakes keep coming back and test what you
+learned. Start solo or put an AI driver in the same car and learn from their
+fastest clean lap.
 
-[Install](#install) · [First drive](#first-run-checklist) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
+[Install](#install) · [First drive](#first-run-checklist) · [Learn from a mistake](#learn-from-a-mistake) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
 
 ![PaceCoach demo, lap five. The driver turns into the first hairpin. The pit board asks for a repeat at the same marker.](docs/replay-preview.png)
 
@@ -30,12 +31,63 @@ In the demo, the driver starts **1.47 s** behind through the first hairpin.
 That gap falls to **0.45 s** on lap five and **0.10 s** on lap six. Loop T1
 and switch laps to see where the pedals change.
 
-> **Early release · 0.10.0**
+> **Early release · 0.11.0**
 >
 > The numbers above come from a simulated driver programmed to follow the
 > coach. Human learning outcomes and in-game compatibility still need testing.
 > If something looks wrong, include the Diagnostics screen and your
 > [session report](#the-session-report).
+
+## Learn from a mistake
+
+![Two simulated passes through T1 with their exit speeds hidden, alongside the pit debrief showing a 1.03 second gain at the same brake marker.](docs/learn-preview.png)
+
+*The demo replay and the in-game Learn card use the same two simulated laps.
+The pedal traces and pit card above are rendered from the app and replay
+in a side-by-side layout.*
+
+**What would you bet on?** One pass enters the hairpin at 69 km/h, the other
+at 76. Both reach the apex at 50. Which leaves faster? In the [offline
+replay](#replaying-a-session), choose **Read the lap → Try it** and make
+your call. Jump between the two runs after the reveal. Check the time through
+the segment too. The fastest exit and the fastest segment can tell different
+stories.
+
+**Back in the pits**, open **Panel → Learn** or choose **Why this corner?**
+on the Coach tab. Pick a turn without changing your active lesson.
+
+- **What happened?** Look for a pattern. A lock-up on laps 2 and 4 counts
+  twice even if the detector fires several times on one lap. Before there
+  is a timing reference, the car's own signals can already give you a drill.
+- **Why might it matter?** A sliding front tyre can make it harder to turn.
+  The signal by itself cannot tell you how much time that cost.
+- **Try one change.** For a lock-up, keep your marker and lower peak brake
+  pressure slightly. Leave the line alone for this attempt.
+- **Check it.** Can you turn in on line twice without another lock-up?
+  Once you hit a practice target, the card asks you to repeat it.
+
+Car signals cover the last five lap numbers including the current lap.
+Timing reviews use up to six recent passes with the same reference and
+split length. A corner repeat ends at the exit. A full segment includes the
+straight after it. Use **See car signals** or **See timing evidence** when
+both are available. The next session can bring back a question about a
+recurring issue or a correction on the same car, circuit and turn.
+
+### Try a memory lap
+
+1. Save a clean lap, stop corner repeat and pick a turn in **Learn**.
+   Select **Try a memory lap**. The app remembers your best lap and its
+   exit speed at that moment.
+2. On the next crossing of the timing line, drive one lap by feel.
+   PaceCoach hides its driving line, cones, ghost and technique prompts.
+   Route calls and the spotter stay available if enabled. Your usual
+   settings return automatically at the next crossing.
+3. When parked, go back to **Learn**. Did that exit feel slower, close or
+   faster? Commit to a guess or choose **Reveal**. Compare the exit speed
+   with the lap gap. Within 2 km/h counts as close.
+
+An invalid lap, detected traffic or missing exit data skips the comparison.
+You can cancel from **Learn** at any time.
 
 ## What you need
 
@@ -390,6 +442,12 @@ Use **[** and **]** to switch laps at the same spot. Compare the solid pedal
 traces with the dashed reference and check your exit speed. **Space** pauses
 playback. **Shift + Left/Right** steps a frame. Click a caption to hear it again.
 
+**Read the lap** uses two consecutive valid laps in the same coaching mode.
+The choices come from your own measured exit speeds. You can try it solo.
+The page skips incomplete, ambiguous or nearly identical examples. Real
+session files omit traffic, so use clear laps for this exercise. In the demo,
+the learner and its pedal inputs are scripted.
+
 The yellow car is yours. The white ghost follows the teacher from the
 matching file, or your fastest valid lap in the session if there is no
 teacher. Without a valid reference, you can still replay your own driving.
@@ -405,7 +463,8 @@ After every lap the app writes the session up as plain text in
 `Documents\Assetto Corsa\PaceCoach\<track>__<car>.report.txt`: laps, best
 lap, benchmark, pace level, the focus corner, where the time goes, skills,
 what the coach said, mistakes, the grip it has seen, and anything the game
-build is missing. Panel → Coach shows the exact path. It is the file to send
+build is missing. When there is a lesson, the report also records the
+observation, explanation, exercise and check. Panel → Coach shows the exact path. It is the file to send
 when you want a second opinion on your driving, or when something looks
 wrong.
 
@@ -509,6 +568,10 @@ game. With LuaJIT installed:
 luajit tests/run.lua            # logic tests
 luajit tests/smoke.lua          # whole app against a stand-in for the game
 luajit tests/practice.lua       # feedback, goals, repeat cues and corner review
+luajit tests/learning.lua       # diagnoses, corrections and evidence
+luajit tests/incidents.lua      # recurring car signals and traffic
+luajit tests/study.lua          # Learn, memory lap, debrief and next session
+node tests/read_lap.cjs         # replay questions, ties and missing samples
 luajit tests/map_layout.lua     # map sizing, crowded corners and fallback APIs
 luajit tests/replay.lua         # matching teacher, solo and invalid sessions
 luajit tests/story.lua 45       # prints what the coach says to a simulated learner, lap by lap
@@ -519,7 +582,8 @@ luajit tools/make_update.lua "what is new"   # refresh update.txt before a commi
 
 `update.txt` is the list the in-app updater reads. The tests fail when it does
 not match the files, so it cannot be forgotten. Every threshold lives in
-`src/config.lua`. The coaching copy lives in `src/strings.lua`. Only
+`src/config.lua`. The coaching copy lives in `src/strings.lua` and the
+Learn modules in `src/learning.lua`, `src/incidents.lua` and `src/recall.lua`. Only
 `src/sim.lua` reads game state.
 
 ## License

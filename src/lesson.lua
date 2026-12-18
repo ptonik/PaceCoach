@@ -166,6 +166,7 @@ function Lesson:record(k, res, detail)
   local prev = c.passes[#c.passes]
   local loss, exit = res.lossMs, res.exitMs or res.lossMs
   c.passes[#c.passes + 1] = {
+    reference = res.reference, drill = res.drill == true,
     id = res.id, lossMs = loss, exitMs = exit, value = res.value, detail = detail, good = res.good == true,
   }
   if #c.passes > cfg.keepPasses then table.remove(c.passes, 1) end
@@ -187,7 +188,7 @@ function Lesson:record(k, res, detail)
   local verdict = { k = k, nowMs = loss, kind = 'first' }
   if res.id == 'offTrack' then
     verdict.kind = 'offTrack'
-  elseif prev and prev.id ~= 'offTrack' then
+  elseif prev and prev.id ~= 'offTrack' and prev.reference == res.reference and prev.drill == (res.drill == true) then
     verdict.prevMs = prev.lossMs
     local change = loss - prev.lossMs
     verdict.kind = (change <= -cfg.betterMs and 'better') or (change >= cfg.betterMs and 'worse') or 'same'

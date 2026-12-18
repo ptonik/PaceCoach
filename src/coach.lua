@@ -91,6 +91,12 @@ function Coach.detail(ref, got, extra)
   }
   if ref.brakeRelM and got.brakeRelM then d.brakeDiffM = ref.brakeRelM - got.brakeRelM end
   if ref.throttleRelM and got.throttleRelM then d.throttleDiffM = got.throttleRelM - ref.throttleRelM end
+  if ref.brakeEndRelM and got.brakeEndRelM then d.releaseDiffM = ref.brakeEndRelM - got.brakeEndRelM end
+  if ref.coastM and got.coastM then d.coastDiffM = got.coastM - ref.coastM end
+  if ref.lifts and got.lifts then d.liftsDiff = got.lifts - ref.lifts end
+  if not extra.gamepad and ref.peakSteer and ref.peakSteer > 0 and got.peakSteer then
+    d.lockDiffPct = (got.peakSteer / ref.peakSteer - 1) * 100
+  end
   if not extra.gamepad and ref.steerReversals and got.steerReversals then
     d.reversalDiff = got.steerReversals - ref.steerReversals       -- positive: more corrections
   end

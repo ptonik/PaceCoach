@@ -120,6 +120,37 @@ details { border-bottom: 1px solid var(--line); padding-block: 6px }
 summary { cursor: pointer; padding-block: 8px; font-weight: 600; color: var(--ink) }
 details p { margin: 0 0 8px; max-width: 88ch }
 kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px }
+.challenge { border: 1px solid #494331; background: #211f19; border-radius: 9px; margin-bottom: 12px; padding: 10px 14px }
+.challenge strong { color: var(--yellow); margin-right: 10px }
+.challenge button, #another { background: var(--yellow); color: var(--bg) }
+.challenge button:hover:not(:disabled), #another:hover:not(:disabled) { background: #ffe797 }
+#exercise { color: var(--ink); width: min(590px, 96vw); max-width: 96vw; padding: clamp(14px, 4vw, 25px); overflow: auto; overscroll-behavior: contain }
+#exercise::backdrop { background: #07090b }
+#exercise h2 { font-size: clamp(21px, 4vw, 28px); letter-spacing: -.035em; line-height: 1.15; margin: 14px 0 8px; text-wrap: balance }
+#exercise .legend { margin-top: 16px; font-size: 10px }
+#exercise .group { gap: 7px; flex-wrap: wrap; margin-top: 16px }
+#exercise .group button { flex: 1; min-height: 44px }
+#exercise .group button:not(#another) { border-color: #41474e }
+#dismiss { font-size: 21px; width: 40px; padding: 0 }
+.pass { margin-top: 10px; padding: 12px; background: var(--well); border-radius: 7px }
+.pass .values { display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; gap: 6px; font: 600 18px var(--mono) }
+.pass .values span:not(:first-child) { text-align: center }
+.pass .values .label { font-size: 10px }
+.pass .values .exit { color: var(--yellow) }
+.pass canvas { height: 54px; margin-top: 10px }
+#verdict { margin: 16px 0 6px; font-size: 18px; letter-spacing: -.02em; line-height: 1.25 }
+#interpretation { color: #c4cbd1; font-size: 14px }
+#experiment { margin-top: 10px; border-left: 2px solid var(--yellow); padding-left: 10px; font-size: 14px }
+@media (max-width: 560px) {
+  .challenge { padding: 8px 10px }
+  .challenge strong { display: block }
+  .challenge .hint { display: block; font-size: 12px }
+  #exercise .group button { padding: 0 7px; font-size: 13px }
+  #exercise .legend { gap: 6px }
+  .pass { padding: 10px }
+  .pass .values { font-size: 16px }
+  #another { flex-basis: 100% !important }
+}
 @media (max-width: 900px) {
   .monitor { grid-template-columns: 1.15fr 1fr }
   .controls, .turns, .timeline, .summary { padding-inline: 12px }
@@ -193,6 +224,48 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
     </dl>
   </header>
   <noscript>Enable JavaScript to play this offline session.</noscript>
+  <div id="challenge" class="challenge split" hidden>
+    <p><strong>Read the lap</strong><span class="hint" id="invitation"></span></p>
+    <button id="begin" type="button" aria-haspopup="dialog">Try it →</button>
+  </div>
+  <dialog class="panel" id="exercise" aria-labelledby="question" aria-describedby="instructions">
+    <div class="split">
+      <span class="label" id="progress"></span>
+      <button id="dismiss" type="button" aria-label="Close exercise">×</button>
+    </div>
+    <h2 id="question" tabindex="-1"></h2>
+    <p class="hint" id="instructions">Compare the pedal traces from entry to exit. If the speeds are within 2 km/h at the exit, pick “Even”.</p>
+    <div class="legend"><span class="brake">Brake</span><span class="gas">Throttle</span>Vertical line = apex</div>
+    <div class="pass">
+      <div class="values">
+        <span class="label">km/h</span><span class="label">Entry</span><span class="label">Apex</span><span class="label">Exit</span>
+        <span>Pass A</span><span id="entryA"></span><span id="apexA"></span><span class="exit" id="exitA"></span>
+      </div>
+      <canvas id="traceA" role="img"></canvas>
+    </div>
+    <div class="pass">
+      <div class="values">
+        <span class="label">km/h</span><span class="label">Entry</span><span class="label">Apex</span><span class="label">Exit</span>
+        <span>Pass B</span><span id="entryB"></span><span id="apexB"></span><span class="exit" id="exitB"></span>
+      </div>
+      <canvas id="traceB" role="img"></canvas>
+    </div>
+    <div class="group" id="choices" role="group" aria-label="Pick the faster exit">
+      <button type="button" id="chooseA">Pass A</button>
+      <button type="button" id="chooseEven">Even</button>
+      <button type="button" id="chooseB">Pass B</button>
+    </div>
+    <div id="answer" hidden>
+      <h3 id="verdict" tabindex="-1"></h3>
+      <p id="interpretation"></p>
+      <p id="experiment"></p>
+      <div class="group">
+        <button type="button" id="jumpA"></button>
+        <button type="button" id="jumpB"></button>
+        <button type="button" id="another">Next turn →</button>
+      </div>
+    </div>
+  </dialog>
   <section class="panel" id="player" aria-label="Session replay">
     <div class="monitor">
       <div class="track">
@@ -291,6 +364,75 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
 <script>
 const R = /*REPLAY*/null;
 const AUDIO = /*AUDIO*/null;
+const T = 0, LAP = 1, LT = 2, X = 3, Z = 4, H = 5, GX = 6, GZ = 7, V = 8, GAS = 9, BRK = 10;
+const REF_V = 11, REF_GAS = 12, REF_BRK = 13, D = 14, DRAW = 15, POS = 16;
+
+// Build each comparison from the driver's own samples. No ghost, global delta,
+// post-lap diagnosis or nominal target participates in the answer.
+function readLapQuestions(data, random = Math.random) {
+  const N = data.track.length / 2;
+  const rows = data.laps.map(() => []);
+  for (const f of data.frames) {
+    const row = rows[f[LAP] - 1];
+    if (row) row.push(f);
+  }
+  function measure(lap, c) {
+    if (!lap.valid) return null;
+    const row = rows[lap.n - 1], start = c.from / N, end = c.to / N;
+    // Exclude incomplete sections, timing-line wraps and sparse samples.
+    if (!(start < c.pos && c.pos < end) || !row.length || row[0][POS] > start) return null;
+    const first = row.findIndex(f => f[POS] >= start);
+    const last = row.findIndex(f => f[POS] >= end);
+    if (first < 0 || last - first < 8) return null;
+    const samples = row.slice(Math.max(first - 1, 0), last + 1);
+    for (let i = 0; i < samples.length; i++) {
+      const f = samples[i], prev = samples[i - 1];
+      if (![V, BRK, GAS, POS, LT].every(ch => Number.isFinite(f[ch])) || f[V] < 10 ||
+          f[GAS] < 0 || f[GAS] > 1 || f[BRK] < 0 || f[BRK] > 1) return null;
+      if (prev && (f[POS] <= prev[POS] || f[LT] <= prev[LT] || f[LT] - prev[LT] > 120)) return null;
+    }
+    // Same nearest samples as the replay's entry/apex/exit strip. Align the
+    // inputs on the same road positions, with each half of the turn at 50%.
+    let j = 1;
+    const trace = [];
+    for (let i = 0; i <= 40; i++) {
+      const pos = i <= 20 ? start + (c.pos - start) * i / 20 : c.pos + (end - c.pos) * (i - 20) / 20;
+      while (j < samples.length - 1 && samples[j][POS] < pos) j++;
+      const l = samples[j - 1], r = samples[j];
+      trace.push(pos - l[POS] <= r[POS] - pos ? l : r);
+    }
+    const mean = (from, ch) => Math.round(trace.slice(from, from + 20).reduce((sum, f) => sum + f[ch], 0) * 5);
+    const edge = samples.slice(-2).map(f => f[V]);
+    return { lap, entry: Math.round(trace[0][V]), apex: Math.round(trace[20][V]), exit: Math.round(trace[40][V]),
+      low: Math.min(...edge), high: Math.max(...edge), brake: mean(0, BRK), gas: mean(21, GAS), trace };
+  }
+  const questions = [];
+  data.corners.forEach((corner, k) => {
+    let prev, best;
+    for (const lap of data.laps) {
+      const next = measure(lap, corner);
+      if (prev && next && prev.lap.n + 1 === lap.n && prev.lap.vs === lap.vs) {
+        const difference = Math.abs(prev.exit - next.exit);
+        // Don't decide a close call by which side of a frame boundary we
+        // happen to measure. Both surrounding samples must agree on the result.
+        const even = Math.max(prev.high - next.low, next.high - prev.low) <= 2;
+        const clear = Math.max(prev.low - next.high, next.low - prev.high) > 2 && difference >= 4;
+        const clue = Math.max(Math.abs(prev.entry - next.entry), Math.abs(prev.apex - next.apex),
+          Math.abs(prev.brake - next.brake) / 4, Math.abs(prev.gas - next.gas) / 4);
+        if ((even || clear) && clue >= 4 && (!best || clue + difference > best.weight)) {
+          best = { k, corner, A: prev, B: next, even, weight: clue + difference };
+        }
+      }
+      prev = next;
+    }
+    if (!best) return;
+    if (random() < .5) [best.A, best.B] = [best.B, best.A];
+    best.correct = best.even ? 'Even' : best.A.exit > best.B.exit ? 'A' : 'B';
+    questions.splice(Math.floor(random() * (questions.length + 1)), 0, best);
+  });
+  return questions;
+}
+
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -299,8 +441,6 @@ const AUDIO = /*AUDIO*/null;
     return;
   }
   const F = R.frames, CALLS = R.calls, PAL = R.palette;
-  const T = 0, LAP = 1, LT = 2, X = 3, Z = 4, H = 5, GX = 6, GZ = 7, V = 8, GAS = 9, BRK = 10;
-  const REF_V = 11, REF_GAS = 12, REF_BRK = 13, D = 14, DRAW = 15, POS = 16;
   const scene = $('scene'), hud = $('hud'), trace = $('trace');
   const sctx = scene.getContext('2d'), hctx = hud.getContext('2d'), chart = trace.getContext('2d');
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -810,7 +950,7 @@ const AUDIO = /*AUDIO*/null;
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPlaying(false); });
   document.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input, select, textarea')) return;
+    if ($('exercise').open || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input, select, textarea')) return;
     const key = event.key.toLowerCase();
     if (key === ' ' && !event.target.matches('button')) $('play').click();
     else if (key === 'l') $('loop').click();
@@ -823,6 +963,127 @@ const AUDIO = /*AUDIO*/null;
     } else return;
     event.preventDefault();
   });
+
+  // Read the lap. Pause and cover the player so the speed, radio call and
+  // source lap are hidden until the driver decides. Keep the answer while
+  // they replay either pass so they can return to the same comparison.
+  function setupExercise() {
+    let questions = readLapQuestions(R), index = 0, choice = null;
+    const dialog = $('exercise');
+    $('challenge').hidden = false;
+    if (!questions.length) {
+      $('invitation').textContent = 'No clear comparison yet. Try two consecutive valid laps in the same coaching mode.';
+      $('begin').hidden = true;
+      return;
+    }
+    $('invitation').textContent = 'Can you spot the faster exit?';
+    const current = () => questions[index];
+    function drawInputs(id) {
+      const pass = current()[id], canvas = $('trace' + id), ctx = canvas.getContext('2d');
+      const [w, h] = fit(canvas, ctx);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#34393e';
+      ctx.fillRect(0, 0, w, h / 2 - 2); ctx.fillRect(0, h / 2 + 2, w, h / 2 - 2);
+      function pedal(key, y, colour) {
+        ctx.beginPath(); ctx.moveTo(0, y);
+        pass.trace.forEach((f, i) => ctx.lineTo(i / (pass.trace.length - 1) * w, y - f[key] * (h / 2 - 4)));
+        ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.stroke();
+        ctx.lineTo(w, y); ctx.fillStyle = colour + '55'; ctx.fill();
+      }
+      pedal(BRK, h / 2 - 3, brake); pedal(GAS, h - 1, gas);
+      ctx.fillStyle = '#e5e9ef'; ctx.fillRect(w / 2, 0, 1, h);
+      canvas.setAttribute('aria-label', 'Pass ' + id + ', average brake input before apex ' + pass.brake +
+        ' percent, average throttle after apex ' + pass.gas + ' percent.');
+    }
+    function showQuestion() {
+      const q = current(), c = q.corner;
+      $('progress').textContent = (R.mode === 'real' ? 'Read the lap · ' : 'Simulated laps · ') + (index + 1) + ' / ' + questions.length + ' · ' + c.sev + ' ' + c.dir;
+      $('question').textContent = 'Which pass had the faster exit at ' + c.name + '?';
+      $('choices').hidden = !!choice;
+      $('answer').hidden = !choice;
+      for (const id of ['A', 'B']) {
+        const pass = q[id];
+        $('entry' + id).textContent = pass.entry;
+        $('apex' + id).textContent = pass.apex;
+        $('exit' + id).textContent = choice ? pass.exit : '?';
+        $('jump' + id).textContent = choice ? '▶ ' + id + ' · Lap ' + pad(pass.lap.n) : '';
+        drawInputs(id);
+      }
+      if (!choice) {
+        for (const id of ['verdict', 'interpretation', 'experiment']) $(id).textContent = '';
+        $('question').focus();
+        return;
+      }
+      const { A, B, correct } = q;
+      const gap = Math.abs(A.exit - B.exit);
+      const picked = choice === correct ? 'Good read. ' : 'You picked ' + choice + '. ';
+      $('verdict').textContent = picked + (q.even ? (gap === 0 ? 'Even. Both left at ' + A.exit + ' km/h.' :
+        'Even. Only ' + gap + ' km/h apart.') : 'Pass ' + correct + ' left ' + gap + ' km/h faster.');
+      const gasDiff = Math.abs(A.gas - B.gas), apexDiff = Math.abs(A.apex - B.apex);
+      let note, experiment;
+      if (gasDiff >= 16) {
+        note = 'Average throttle from apex to exit was ' + A.gas + '% on A and ' + B.gas + '% on B. ' +
+          (q.even ? 'The speeds were close at this marker. Check farther down the straight before drawing a conclusion.' : 'The traces alone can’t tell us why the speeds differed.');
+        experiment = 'Keep the entry steady. Try one continuous throttle squeeze as you unwind the wheel. Check the speed at the same exit marker.';
+      } else if (apexDiff >= 3) {
+        const lead = A.apex > B.apex ? 'A' : 'B';
+        note = 'Pass ' + lead + ' was ' + apexDiff + ' km/h quicker at the apex. ' +
+          (q.even ? 'That advantage had almost disappeared by the exit.' : lead === correct ?
+            'The same pass still had the advantage at the exit.' : 'The other pass pulled ahead on exit speed.');
+        experiment = A.brake > 0 && B.brake > 0
+          ? 'Hold the brake marker steady. Vary only the release, then check whether the quicker apex also gives you a quicker exit.'
+          : 'Repeat the same entry speed. Pick a point on the inside kerb and check whether hitting it consistently changes the exit.';
+      } else if (Math.abs(A.entry - B.entry) >= 4) {
+        note = 'The entry speeds differed by ' + Math.abs(A.entry - B.entry) + ' km/h. ' +
+          (apexDiff ? 'Only ' + apexDiff + ' km/h separated them at the apex.' : 'Both reached the apex at ' + A.apex + ' km/h.');
+        experiment = 'Repeat the calmer entry twice. Compare the exit speeds and the time through the turn before judging which approach worked.';
+      } else {
+        note = 'Average brake input from entry to apex was ' + A.brake + '% on A and ' + B.brake +
+          '% on B. Look for the release point in each replay.';
+        experiment = 'Keep the line and entry speed steady. Change only how gradually you release the brake, then compare the exit speeds.';
+      }
+      $('interpretation').textContent = note;
+      $('experiment').textContent = 'Next run · ' + experiment;
+      $('begin').textContent = 'Review →';
+      $('invitation').textContent = c.name + ' · Compare the two passes' + (questions.length > 1 ? ' or try another turn.' : '.');
+      $('another').textContent = index + 1 < questions.length ? 'Next turn →' : 'Start over ↺';
+      $('verdict').focus();
+    }
+    $('begin').addEventListener('click', () => {
+      setPlaying(false); dialog.showModal(); showQuestion();
+    });
+    $('dismiss').addEventListener('click', () => dialog.close());
+    for (const id of ['A', 'B', 'Even']) {
+      $('choose' + id).addEventListener('click', () => {
+        if (choice) return;
+        choice = id;
+        showQuestion();
+      });
+    }
+    for (const id of ['A', 'B']) {
+      $('jump' + id).addEventListener('click', () => {
+        if (!choice) return;
+        const chapter = current()[id].lap.chapters[current().k];
+        dialog.close();
+        seek(chapter.start, chapter); setRate(1); setPlaying(true);
+        $('play').focus({ preventScroll: true });
+        $('challenge').scrollIntoView({ block: 'start' });
+      });
+    }
+    $('another').addEventListener('click', () => {
+      if (!choice) return;
+      if (++index >= questions.length) {
+        questions = readLapQuestions(R); index = 0;
+      }
+      choice = null;
+      $('begin').textContent = 'Continue →';
+      $('invitation').textContent = 'Can you spot the faster exit?';
+      showQuestion();
+    });
+    new ResizeObserver(() => {
+      if (dialog.open) { drawInputs('A'); drawInputs('B'); }
+    }).observe(dialog);
+  }
 
   $('mode').textContent = R.mode === 'real' ? 'Session replay' : 'Demo replay';
   $('distance').textContent = (R.lengthM / 1000).toFixed(2) + ' km';
@@ -850,7 +1111,7 @@ const AUDIO = /*AUDIO*/null;
     b.setAttribute('aria-label', b.title);
     b.addEventListener('click', () => cueTurn(currentLap, k)); $('turns').append(b);
   });
-  buildLadder(); audioLabel();
+  buildLadder(); audioLabel(); setupExercise();
   const first = laps[0];
   const preview = R.mode === 'sim' && corners.length ? atPosition(first, corners[0].pos)[T] - .9 : 0;
   seek(preview);

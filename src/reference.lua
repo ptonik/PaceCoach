@@ -144,8 +144,13 @@ function Reference:loadCombo(trackId, carId, n)
   if not text then return fresh, 'no file yet' end
   local data, err = Reference.decode(text)
   if not data then return fresh, err end
+  if data.track ~= trackId or data.car ~= carId then return fresh, 'wrong car or track' end
   fresh.grip = data.grip
-  if data.n == n then fresh.laps = data.laps end
+  if data.n == n then
+    for name, lap in pairs(data.laps) do
+      if lap.valid and lap.timeMs > 0 then fresh.laps[name] = lap end
+    end
+  end
   return fresh
 end
 
@@ -160,9 +165,10 @@ function Reference:importPath(trackId, carId)
 end
 
 -- The fastest lap in a lap file's text, if it fits this track grid.
-function Reference.fastest(text, n, source)
+function Reference.fastest(text, n, source, trackId, carId)
   local data = Reference.decode(text)
   if not data or data.n ~= n then return nil end
+  if data.track ~= trackId or data.car ~= carId then return nil end
   local lap, fastest = nil, math.huge
   for _, l in pairs(data.laps) do
     if l.valid ~= false and l.timeMs and l.timeMs > 0 and l.timeMs < fastest then lap, fastest = l, l.timeMs end
@@ -174,7 +180,7 @@ end
 function Reference:loadImport(trackId, carId, n)
   local text = self.load(self:importPath(trackId, carId))
   if not text then return nil end
-  return Reference.fastest(text, n, 'friend')
+  return Reference.fastest(text, n, 'friend', trackId, carId)
 end
 
 -- A fast lap for this car and track that the app downloaded from the
@@ -186,7 +192,7 @@ end
 function Reference:loadShared(trackId, carId, n)
   local text = self.load(self:sharedPath(trackId, carId))
   if not text then return nil end
-  return Reference.fastest(text, n, 'shared')
+  return Reference.fastest(text, n, 'shared', trackId, carId)
 end
 
 -- The last few laps of the current session, for replaying them afterwards.
@@ -209,6 +215,7 @@ function Reference:historyPath(trackId, carId)
 end
 
 local HISTORY_KEYS = {
+  'lessonTurn', 'lessonApex', 'lessonGrid', 'lessonSide', 'lessonSignal',
   'at', 'best', 'bench', 'laps', 'valid', 'ideal', 'fixed',
   'braking', 'speed', 'exits', 'line', 'hands', 'consistency', 'pace', 'window', 'clean', 'steps',
 }
@@ -220,6 +227,9 @@ function Reference.encodeHistory(list)
     for _, key in ipairs(HISTORY_KEYS) do
       local v = entry[key]
       if type(v) == 'number' and v == v then parts[#parts + 1] = key .. '=' .. string.format('%d', U.round(v)) end
+    end
+    if type(entry.lessonId) == 'string' and entry.lessonId:match('^%a+$') then
+      parts[#parts + 1] = 'lessonId=' .. entry.lessonId
     end
     if #parts > 0 then out[#out + 1] = table.concat(parts, ' ') end
   end
@@ -238,6 +248,7 @@ function Reference.decodeHistory(text)
       for key, value in line:gmatch('(%w+)=(%-?%d+)') do
         entry[key], any = tonumber(value), true
       end
+      entry.lessonId = line:match(' lessonId=(%a+)')
       if any then list[#list + 1] = entry end
     end
   end

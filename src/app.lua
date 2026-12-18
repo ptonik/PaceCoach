@@ -20,6 +20,9 @@ local Updater = require('src/updater')
 local Limit = require('src/limit')
 local Report = require('src/report')
 local Practice = require('src/practice')
+local Recall = require('src/recall')
+local Incidents = require('src/incidents')
+local Study = require('src/study')
 local Spotter = require('src/spotter')
 local Stint = require('src/stint')
 local Licence = require('src/licence')
@@ -79,6 +82,7 @@ end
 -- Tips and toasts -----------------------------------------------------------
 
 local function showTip(tip, seconds)
+  if App.recall and App.recall.active then return end
   local current = App.tip
   if current and App.clock < current.untilT and (current.rank or 99) < (tip.rank or 99)
       and App.clock - current.at < 2 then
@@ -93,12 +97,18 @@ end
 local function cornerNear(track, cell)
   local n = track.n
   local before, after = U.round(120 / track.cellM), U.round(60 / track.cellM)
+  local nearest, distance
   for _, c in ipairs(track.corners) do
-    local from = U.wrapIndex(c.startCell - before, n)
-    local span = U.forward(from, c.endCell, n) + after
-    if U.forward(from, cell, n) <= span then return c end
+    -- In a chicane the previous exit can overlap the next approach.
+    -- Prefer the turn we are in, then the closest edge of either turn.
+    if U.forward(c.startCell, cell, n) <= U.forward(c.startCell, c.endCell, n) then return c end
+    local approach, exit = U.forward(cell, c.startCell, n), U.forward(c.endCell, cell, n)
+    if approach <= before or exit <= after then
+      local d = math.min(approach <= before and approach or math.huge, exit <= after and exit or math.huge)
+      if not distance or d < distance then nearest, distance = c, d end
+    end
   end
-  return nil
+  return nearest
 end
 
 -- The instruction for the next attempt at a corner, from the cause of the loss.
@@ -184,7 +194,11 @@ local function refreshBenchmark()
       App.coachLabel = 'estimate'
     end)
   end
+  local oldLap = App.coachPlan and App.coachPlan.lap
   App.coachPlan = App.benchPlan or App.ownPlan
+  if App.coachPlan and oldLap ~= App.coachPlan.lap then
+    App.referenceNumber = (App.referenceNumber or 0) + 1
+  end
   -- Only a lap somebody drove is something to be judged against.
   App.judged = App.coachPlan ~= nil and App.coachLabel ~= 'estimate'
   App.cuePlan = App.benchPlan or App.plan
@@ -262,6 +276,9 @@ local function buildTrack(points)
   App.pilot = Pilot.new(track, config.pilot)
   App.live = Live.new(track, config.live)
   App.lesson = Lesson.new(#track.corners, config.lesson)
+  App.incidents = Incidents.new()
+  Recall.cancel(App)
+  Voice.setRouteOnly(false)
   App.lessonLabel = nil
   App.liveCue, App.gauge = nil, nil
   App.map = Map.prepare(track)
@@ -370,6 +387,9 @@ function App.reportData()
     benchMs = App.benchmark and App.benchmark.timeMs, lastError = App.lastError,
     skills = {}, stages = {}, fixed = {}, corners = {}, said = {}, mistakes = {}, missing = {},
   }
+  if lesson and App.track and App.settings.lessons then
+    d.study = Study.review(App, Study.suggest(App))
+  end
   if App.level then d.level = { name = S.level[App.level.id], ratio = App.level.ratio } end
   if App.licence then d.licence = S.licence[App.licence.id] end
   if App.stint then
@@ -443,12 +463,17 @@ local function saveHistory()
   end
   entry.steps = steps
   entry.bench = App.benchmark and App.benchmark.timeMs or nil
+  local report = App.reportData()
+  Study.remember(entry, App, report.study)
   App.reference:saveHistory(App.trackId, App.carId, App.history, config.lesson.historyKeep)
-  App.reportSaved = App.reference:saveReport(App.trackId, App.carId, Report.build(App.reportData()))
+  App.reportSaved = App.reference:saveReport(App.trackId, App.carId, Report.build(report))
 end
 
 local function finishLap(lap, s)
-  if not lap.complete then return end            -- out-laps and part laps are not listed
+  if not lap.complete then
+    Recall.grade(App, lap)
+    return
+  end
   local official = s.previousLapTimeMs
   if official and official > 0
       and math.abs(official - lap.timeMs) <= config.lap.officialToleranceMs then
@@ -457,6 +482,7 @@ local function finishLap(lap, s)
   if s.lastLapValid == false and lap.valid then
     lap.valid, lap.invalid = false, 'cut'
   end
+  Recall.grade(App, lap)
   App.lapNumber = App.lapNumber + 1
   App.laps[#App.laps + 1] = {
     number = App.lapNumber, timeMs = lap.timeMs, valid = lap.valid, reason = lap.invalid,
@@ -736,6 +762,7 @@ local function judgeCorner(k)
   if App.trafficInSeg then inTraffic(res) return end
   local drill = App.drill
   local repeating = drill and drill.k == k and (drill.phase == 'run' or drill.phase == 'wait')
+  res.reference, res.drill = App.referenceNumber, repeating
   local pass = { k = k, res = res, ref = ref, got = got, extra = extra, slice = sl,
     target = plan.targets[k], drill = repeating and drill or nil }
   App.pendingCorner = pass
@@ -844,6 +871,8 @@ local function frame(dt)
   if s.pos < 0 or s.pos >= 1 then s.pos = s.pos % 1 end
 
   if App.restarted or App.jumped then
+    Recall.cancel(App)
+    Voice.setRouteOnly(false)
     -- Being put back for another try at a corner is not a teleport to the
     -- pits: the lap no longer counts, but the corner is still judged.
     App.recorder:restart(App.jumped and (App.drillJump and 'drill' or 'jump') or nil)
@@ -870,20 +899,26 @@ local function frame(dt)
   rs.v, rs.gas, rs.brake, rs.steer = s.speedKmh, s.gas, s.brake, s.steer or 0
   rs.gear, rs.x, rs.z = s.gear, s.x, s.z
   local done = App.recorder:feed(rs)
+  if App.recall and App.settings.repeatCorner then Recall.cancel(App) end
+  if App.recall and done then Recall.cross(App, done) end
+  local memory = App.recall and App.recall.active
+  Voice.setRouteOnly(memory == true)
   if inPits and not App.wasInPits then App.stint:pit() end
   App.wasInPits = inPits
 
   -- The spotter: cars alongside, and traffic close ahead.
-  App.spot = nil
-  if App.settings.spotter and App.track and s.lookX and not inPits then
+  App.spot, App.inTraffic = nil, false
+  if App.track and s.lookX and not inPits then
     local count = Sim.readTraffic(traffic, config.spotter.maxCars)
     if count > 0 then
       local spot, calls = App.spotter:update(s, traffic, count, App.track.leftSign, dt)
-      App.spot = spot
+      App.inTraffic = spot.traffic
+      if memory and spot.traffic then App.recall.traffic = true end
+      if App.settings.spotter then App.spot = spot end
       for _, ev in ipairs(calls) do
         local def = S.spot[ev.id]
-        if App.settings.voice then
-          Voice.say(def.clip, App.settings.voiceVolume, ev.id ~= 'clear', 1)
+        if App.settings.voice and App.settings.spotter then
+          Voice.say(def.clip, App.settings.voiceVolume, ev.id ~= 'clear', 1, true)
         end
       end
     end
@@ -898,7 +933,14 @@ local function frame(dt)
   if App.pendingLap and App.clock >= App.pendingLap.at then
     local lap = App.pendingLap.lap
     App.pendingLap = nil
+    local exercise = lap.recall
     finishLap(lap, s)
+    if exercise and App.recallResult and App.settings.showTips then
+      local question = App.recallResult.answer ~= nil
+      showTip({ title = 'Memory lap   /   ' .. exercise.name,
+        body = question and 'How did the exit feel? Check in Panel / Learn when parked.' or App.recallResult.note,
+        rank = 25 }, 7)
+    end
   end
 
   watchOthers(dt)
@@ -960,14 +1002,14 @@ local function frame(dt)
   if ready then
     popts.leadS, popts.gas, popts.brake = App.settings.leadS, s.gas, s.brake
     popts.callLeadS, popts.busy = App.settings.callLeadS, busy
-    popts.traffic = App.spot and App.spot.traffic or false
+    popts.traffic = App.inTraffic
     local card, events = App.pilot:update(s.pos, inPits and 0 or s.speedMs, dt, popts)
     App.card = card
     for _, ev in ipairs(events) do
       if ev.kind == 'corner' then
         if App.settings.voice then
-          Voice.say(ev.corner.severity .. '_' .. ev.corner.dir, vol)
-          for _, c in ipairs(ev.chain or {}) do Voice.say('then_' .. c.dir, vol) end
+          Voice.say(ev.corner.severity .. '_' .. ev.corner.dir, vol, false, nil, true)
+          for _, c in ipairs(ev.chain or {}) do Voice.say('then_' .. c.dir, vol, false, nil, true) end
           -- The corner being worked on gets its instruction with the call.
           local f = App.settings.lessons and App.judged and App.lesson.focus or nil
           local r = f and S.remedy[f.id]
@@ -995,8 +1037,8 @@ local function frame(dt)
     local li = liveIn
     li.cell, li.pos, li.v, li.gas, li.brake = cell, s.pos, s.speedKmh, s.gas, s.brake
     li.x, li.z = s.x, s.z
-    li.busy = busy or inPits or not driving or App.settings.liveCoach ~= true
-      or (App.spot ~= nil and App.spot.traffic)
+    li.busy = memory or busy or inPits or not driving or App.settings.liveCoach ~= true
+      or App.inTraffic
     li.pilotCue = App.card and App.card.cue or nil
     li.turnCue, li.lineCue = App.settings.turnCue, App.settings.lineCue
     li.maxPerCorner = math.min(App.settings.beginner and 2 or config.live.maxPerCorner, App.tier or 1)
@@ -1049,6 +1091,9 @@ local function frame(dt)
     local ids = App.mistakes:update(ms, dt, mopts)
     if #ids > 0 then
       local corner = App.track and cornerNear(App.track, Track.cellAt(App.track, s.pos)) or nil
+      if corner and App.incidents and App.recorder.lap.invalid ~= 'drill' then
+        App.incidents:record(corner.index, ids, Study.lap(App), App.trafficInSeg or popts.traffic)
+      end
       for _, id in ipairs(ids) do
         App.mistakeCounts[id] = (App.mistakeCounts[id] or 0) + 1
         if corner then
@@ -1082,7 +1127,7 @@ function App.fetchSharedLap()
   local name = U.safeName(App.trackId) .. '__' .. U.safeName(App.carId) .. '.txt'
   Sim.httpGet(config.update.base .. config.update.laps .. name, function(err, status, body)
     if err or status ~= 200 or type(body) ~= 'string' then return end
-    local lap = Reference.fastest(body, App.n, 'shared')
+    local lap = Reference.fastest(body, App.n, 'shared', App.trackId, App.carId)
     if not lap or (App.sharedLap and App.sharedLap.timeMs <= lap.timeMs) then return end
     App.sharedLap = lap
     Sim.saveFile(App.reference:sharedPath(App.trackId, App.carId), body)

@@ -2,7 +2,7 @@
 -- These are starting values; they are meant to be tuned after real laps.
 
 return {
-  version = '0.10.0',
+  version = '0.11.0',
 
   grid = {
     cellM = 2,          -- target cell length along the track
@@ -346,6 +346,10 @@ return {
     offtrack = { wheels = 3, holdS = 0.25 },
     coast = { minKmh = 60, pedal = 0.05, distM = 50 },
     sawing = { minKmh = 60, ampDeg = 12, windowS = 2.5, count = 5 },
+  },
+
+  recall = {
+    closeKmh = 2,    -- exit speeds within this range count as the same
   },
 
   hud = {

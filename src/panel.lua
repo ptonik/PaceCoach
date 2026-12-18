@@ -12,9 +12,11 @@ local Mistakes = require('src/mistakes')
 local Markers = require('src/markers')
 local config = require('src/config')
 local Practice = require('src/practice')
+local Study = require('src/study')
+local Recall = require('src/recall')
 
 local Panel = { tab = 'Coach' }
-local TABS = { 'Coach', 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
+local TABS = { 'Coach', 'Learn', 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
 Panel.TABS = TABS
 local C = G.colors
 
@@ -258,6 +260,162 @@ local function traceChart(app, k, W)
   ui.offsetCursorY(h + 8)
 end
 
+-- The Learn tab stays in the pits. Keep its long explanation off the HUD.
+-- Allocate space from the measured text so the same card works on a small
+-- panel and in CSP builds without the optional DWrite measurement API.
+local function teachCard(W, r)
+  local x, y, w = area(W)
+  local accent = r.improved and C.green or C.yellow
+  local source
+  if r.incident then
+    source = r.count == 1 and 'CAR SIGNAL' or (r.count .. ' LAPS WITH THIS SIGNAL')
+  else
+    source = string.format('%d OF %d PASSES   /   %s', r.count, r.total, r.reference:upper())
+  end
+  local label = r.improved and 'WHAT CHANGED' or 'WHAT HAPPENED'
+  local rows = {
+    { label, r.observed, accent }, { 'WHY IT MATTERS', r.why, C.dim },
+    { (r.confirm or r.improved) and 'WHAT TO REPEAT' or 'TRY ONE CHANGE', r.experiment, C.cyan }, { 'CHECK IT', r.check, C.green },
+  }
+  if not x then
+    line(r.name .. '   ' .. r.title, accent)
+    line(source, C.dim)
+    for _, row in ipairs(rows) do line(row[1], row[3]) paragraph(row[2], W - 26) end
+    return
+  end
+  local h = 70
+  for _, row in ipairs(rows) do
+    local lines, buf = {}, ''
+    for word in row[2]:gmatch('%S+') do
+      local candidate = buf == '' and word or (buf .. ' ' .. word)
+      if buf ~= '' and G.textWidth(candidate, 15) > w - 42 then
+        lines[#lines + 1], buf = buf, word
+      else
+        buf = candidate
+      end
+    end
+    lines[#lines + 1] = buf
+    row.lines, row.y = lines, y + h
+    h = h + 34 + 19 * #lines
+  end
+  G.rect(x, y, x + w, y + h + 4, C.cardBg, 6)
+  G.mark(x + 17, y + 15, 1, accent)
+  G.text(r.name, 14, x + 42, y + 11, C.white)
+  G.textRight(source, G.fitSize(source, 11, w - 116), x + w - 16, y + 13, C.dim)
+  G.text(r.title, G.fitSize(r.title, 24, w - 32), x + 15, y + 32, C.white)
+  for i, row in ipairs(rows) do
+    local top = row.y
+    if i == 3 then
+      G.rect(x + 5, top - 4, x + w - 5, rows[4].y - 7, C.focusBg, 4)
+      G.rect(x + 5, top + 1, x + 8, rows[4].y - 12, C.cyan, 1)
+    end
+    G.text(row[1], 11, x + 16, top + 3, row[3])
+    for j, text in ipairs(row.lines) do
+      G.text(text, G.fitSize(text, 15, w - 36), x + 16, top + j * 19, i == 2 and C.dim or C.white)
+    end
+  end
+  ui.offsetCursorY(h + 14)
+end
+
+local function openLesson(app, k, source)
+  Panel.tab, Panel.studyTrack, Panel.studyTurn, Panel.studySource = 'Learn', app.track, k, source
+end
+
+local function memoryResult(app, W)
+  local r = app.recallResult
+  if not r then return end
+  if not r.answer then
+    paragraph(r.note, W - 24)
+  elseif not r.choice then
+    line('MEMORY LAP   /   ' .. r.name, C.yellow)
+    paragraph('How did your exit feel compared with your saved best?', W - 24)
+    local mph = app.settings.mph
+    line(string.format('Close means within %.1f %s.', config.recall.closeKmh * (mph and .621371 or 1),
+      mph and 'mph' or 'km/h'), C.dim)
+    for i, choice in ipairs({ 'Slower', 'Close', 'Faster', 'Reveal' }) do
+      if i > 1 then ui.sameLine() end
+      if ui.button(choice) then Recall.answer(r, choice:lower()) end
+    end
+    if not r.choice then return true end
+  end
+  if r.choice then
+    local hit = r.choice == r.answer
+    local title = r.choice == 'reveal' and 'YOUR RESULT' or hit and 'GOOD READ' or 'CHECK YOUR FEEL'
+    line(title .. '   /   ' .. r.name .. '   /   ' .. r.answer:upper(), hit and C.green or C.yellow)
+    local numbers, nextTry = Recall.summary(r, app.settings.mph)
+    paragraph(numbers, W - 24)
+    paragraph(nextTry, W - 24)
+  end
+  if ui.button('Close debrief') then app.recallResult = nil end
+  gap()
+end
+
+local function learnTab(app, W)
+  if app.state == 'noline' then paragraph(S.status.noLine, W) return end
+  if not (app.track and app.lesson) then line(S.status.loading) return end
+  local corners = app.track.corners
+  if #corners == 0 then paragraph(S.status.noCorners, W) return end
+  if Panel.studyTrack ~= app.track then openLesson(app, nil) end
+  if app.recall then
+    local r = app.recall
+    line(r.name .. (r.active and '   /   MEMORY LAP' or '   /   STARTS AT THE LINE'), C.yellow)
+    paragraph('Drive by feel for one lap. Direction calls and the spotter stay on if enabled. ' ..
+      'Your usual cues return at the line. Look here afterwards to check your exit.', W - 24)
+    if ui.button('Cancel memory lap') then Recall.cancel(app) Voice.setRouteOnly(false) end
+    return
+  end
+  if memoryResult(app, W) then return end
+  local previous = Study.previous(app)
+  if previous and app.lapNumber == 0 then
+    line('FROM LAST SESSION   /   ' .. previous.name .. '   ' .. previous.title, C.yellow)
+    paragraph(previous.question, W - 24)
+    if ui.button('Revisit ' .. previous.name) then openLesson(app, previous.k) end
+    gap()
+  end
+  local k = Panel.studyTurn or Study.suggest(app)
+  if ui.button(L.previous) then openLesson(app, U.wrapIndex(k - 1, #corners)) end
+  ui.sameLine()
+  if ui.button(L.following) then openLesson(app, U.wrapIndex(k + 1, #corners)) end
+  if Panel.studyTurn then
+    ui.sameLine()
+    if ui.button('Coach pick') then openLesson(app, nil) end
+  end
+  k = Panel.studyTurn or k
+  local c = corners[k]
+  local r, both = Study.review(app, k, Panel.studySource)
+  if r then
+    teachCard(W, r)
+    if both then
+      if ui.button(r.incident and 'See timing evidence' or 'See car signals') then
+        openLesson(app, k, r.incident and 'timing' or 'incident')
+      end
+      gap()
+    end
+  else
+    line(c.name .. '   /   ' .. S.severity[c.severity] .. ' ' .. S.dir[c.dir], C.yellow)
+    paragraph('Start by picking a fixed landmark near turn-in. Where do you first see the exit? ' ..
+      'Try spotting it on two approaches. A clear pass or a detected incident gives us more to review.', W - 24)
+    gap()
+  end
+  line('MEMORY LAP   /   ' .. c.name, C.cyan)
+  if not app.best then
+    paragraph('Save a clean lap first. Then try the same turn without prompts and check how the exit felt.', W - 24)
+  elseif app.settings.repeatCorner then
+    paragraph('Stop corner repeat to try a complete lap from memory.', W - 24)
+  else
+    paragraph('One lap from the next timing line without the coach, brake cues, line, cones or ghost. ' ..
+      'Compare your ' .. c.name .. ' exit with your saved best afterwards.', W - 24)
+    if ui.button('Try a memory lap') and not Recall.arm(app, k) then
+      app.recallResult = { note = 'No reliable exit speed for this turn. Pick a different corner.' }
+    end
+  end
+  local res = app.cornerResults[k]
+  if res and res.verdict and not res.traffic and res.id ~= 'offTrack' and res.reference == app.referenceNumber then
+    gap()
+    traceChart(app, k, W)
+  end
+end
+
 -- A driver can investigate a different corner without changing the
 -- lesson, the driving line or the target of an active repeat.
 local function review(app, W, f)
@@ -324,8 +482,20 @@ local function coachTab(app, W)
   end
   local corners = app.track.corners
 
+  if app.recall or (app.recallResult and not app.recallResult.choice) then
+    if ui.button(app.recall and 'Memory lap details' or 'Review memory lap') then Panel.tab = 'Learn' end
+    if app.recall and app.recall.active then return end
+  end
   local brief = Practice.brief(app)
   board(app, W, brief)
+  local previous = app.lapNumber == 0 and Study.previous(app)
+  if previous then
+    line('Last session   /   ' .. previous.name .. '   ' .. previous.title, C.yellow)
+    paragraph(previous.question, W - 24)
+  end
+  if #corners > 0 and ui.button(brief and 'Why this corner?' or 'Learn from my laps') then
+    openLesson(app, brief and brief.corner.index or nil)
+  end
   -- What is switched on so far, and what the next step unlocks.
   if not app.judged then
     line(S.status.stepsTitle, C.dim)
@@ -599,6 +769,15 @@ local function lapsTab(app, W)
 end
 
 local function mistakesTab(app, W)
+  local signal = app.incidents and app.incidents:review(nil, Study.lap(app))
+  if signal then
+    local c = app.track.corners[signal.k]
+    line(c.name .. '   /   ' .. signal.title, C.cyan)
+    paragraph(signal.observed, W - 26)
+    if ui.button('Study ' .. c.name) then openLesson(app, c.index, 'incident') end
+    gap()
+    line('All detections this session', C.dim)
+  end
   local any = false
   for _, id in ipairs(Mistakes.PRIORITY) do
     local count = app.mistakeCounts[id]
@@ -776,7 +955,7 @@ function Panel.draw(app)
   local W = win.x
   if Sim.has['ui.button'] and Sim.has['ui.sameLine'] then
     for i, name in ipairs(TABS) do
-      if i > 1 and not (i == 5 and W < 545) then ui.sameLine() end
+      if i > 1 and not (i == 5 and W < 640) then ui.sameLine() end
       if ui.button((Panel.tab == name) and ('[ ' .. name .. ' ]') or name) then Panel.tab = name end
     end
     if Sim.has['ui.separator'] then ui.separator() end
@@ -787,6 +966,8 @@ function Panel.draw(app)
   if app.state == 'init' or app.state == 'incompatible' then tab = 'Diagnostics' end
   if tab == 'Coach' then
     coachTab(app, W)
+  elseif tab == 'Learn' then
+    learnTab(app, W)
   elseif tab == 'Track' then
     trackTab(app, W)
   elseif tab == 'Teacher' then

@@ -52,11 +52,13 @@ local CUE_BG = { brake = C.brakeBg, lift = C.liftBg, throttle = C.goodBg, info =
 -- corner the cue can belong to a different bend from the next apex.
 local function cornerCard(app, W, s)
   local card, spot = app.card, app.spot
-  local traffic = spot and (spot.traffic or spot.left or spot.right)
+  local traffic = app.inTraffic or (spot and (spot.traffic or spot.left or spot.right))
+  local memory = app.recall and app.recall.active
   local cue = card.cue
+  if memory then cue = nil end
   if traffic and cue == 'throttle' then cue = nil end
   local live = app.liveCue
-  if cue or traffic or app.lost or not (live and app.clock < live.untilT) then live = nil end
+  if memory or cue or traffic or app.lost or not (live and app.clock < live.untilT) then live = nil end
   local c = (live and live.corner) or (cue and card.cueCorner) or card.corner
   local tone = cue or (live and live.def.tone)
   local ink = tone and tone ~= 'brake' and C.ink or C.white
@@ -96,6 +98,7 @@ local function cornerCard(app, W, s)
   local source = app.coachLabel or 'estimate'
   local label = (S.benchmark[source] or source):upper()
   if app.roughLap and not app.best and not app.benchmark then label = S.hud.practice end
+  if memory then label = 'MEMORY LAP' end
   G.mark(x + 2 * s, 13 * s, s, accent)
   G.text(label, 12 * s, x + 26 * s, 10 * s, C.dim)
   if side then G.textRight(side, 14 * s, right, 8 * s, C.red) end
@@ -105,6 +108,10 @@ local function cornerCard(app, W, s)
   G.text(tag, size, x, 26 * s + (29 * s - size) / 2, C.white)
   G.textRight(dist, dsize, right, 26 * s + (29 * s - dsize) / 2, C.white)
 
+  if memory then
+    G.text('Route only   /   ' .. app.recall.name .. ' exit check', 15 * s, x, 70 * s, C.dim)
+    return h + 4 * s, true
+  end
   local tg, target = card.target
   if tg and tg.minKmh then
     target = gearText(tg.gear) .. ' gear, ' .. speedText(tg.minKmh, app.settings.mph)
@@ -407,6 +414,7 @@ function Hud.draw(app)
     y = statusCard(S.status.loading, W, s)
   end
 
+  if app.recall and app.recall.active and not app.lastError then return end
   local ready = app.card and app.card.ready and app.state == 'ready'
   local simple = app.settings.beginner
   local tip = app.settings.showTips and app.tip and app.clock < app.tip.untilT
@@ -420,7 +428,7 @@ function Hud.draw(app)
   local feedback = tip and not urgent and not focus
   if feedback then y = tipCard(app, W, s, y) end
   if ready and (not simple or not (feedback or focus)) then
-    if not (app.spot and app.spot.traffic) then y = cornerStrip(app, W, s, y) end
+    if not (app.inTraffic or (app.spot and app.spot.traffic)) then y = cornerStrip(app, W, s, y) end
     if not urgent then
       if not (feedback or focus) and y == before and app.roughLap and not app.best and not app.benchmark then
         y = sourceRow(app, W, s, y)

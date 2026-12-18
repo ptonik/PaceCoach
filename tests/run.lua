@@ -628,6 +628,18 @@ test('laps from another grid size are dropped, grip is kept', function()
   eq(next(back.laps), nil)
   near(back.grip.brake, 1.1, 1e-6)
 end)
+test('renamed or invalid lap files never teach another car or track', function()
+  local lap = recordAll(samples)[2]
+  local data = { track = 't', car = 'c', n = track.n, laps = { best = lap } }
+  local ref = Reference.new({ dir = '/d', load = function() return Reference.encode(data) end })
+  check(ref:loadImport('t', 'c', track.n))
+  check(not ref:loadShared('t', 'different', track.n))
+  check(not ref:loadImport('different', 'c', track.n))
+  check(not ref:loadCombo('different', 'c', track.n).laps.best)
+  lap.valid = false
+  check(not ref:loadCombo('t', 'c', track.n).laps.best)
+  check(not ref:loadShared('t', 'c', track.n))
+end)
 test('a truncated lap is rejected, not half-loaded', function()
   local lap = recordAll(samples)[2]
   local text = Reference.encode({ track = 't', car = 'c', n = track.n, laps = { best = lap } })
