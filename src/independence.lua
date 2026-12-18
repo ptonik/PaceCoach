@@ -8,7 +8,7 @@ local Board = {}
 
 local names = require('src/support').names
 local cues = {
-  guided = 'Normal prompts', light = 'Directions and braking',
+  adaptive = 'Varies by turn', guided = 'Normal prompts', light = 'Directions and braking',
   route = 'Directions only', solo = 'Coaching off', memory = 'One-lap exercise',
 }
 
@@ -62,9 +62,21 @@ local function status(s)
   return now .. '   /   ' .. (cues[s.mode] or cues.guided)
 end
 
+-- A lap can have seven different cue plans while the driver's overall
+-- progression is still Guided. Distinguish the actual lap from its gate.
+local function current(app)
+  local s, lap = app.support, app.recorder and app.recorder.lap
+  if s and lap and ((lap.adaptive and lap.varied) or lap.requested) then
+    local nextMode = s.next
+    if s.choice == 'auto' and nextMode ~= 'solo' then nextMode = 'adaptive' end
+    return setmetatable({mode='adaptive',next=nextMode},{__index=s})
+  end
+  return s
+end
+
 -- One quiet line on the Coach tab. The Progress tab has the comparisons.
 function Board.summary(app, W)
-  local s = app.support
+  local s = current(app)
   if not s then return end
   local x, y, w = area(W)
   if not x then plain(status(s), W) return end
@@ -179,7 +191,7 @@ local function timeline(rows, x, y, w)
     G.textCenter((names[row.help] or '?'):sub(1,1), 13, cx, y + 32, row.help == 'solo' and C.cyan or C.white)
     symbol(row.quality, cx, y + 56)
   end
-  local key = 'G Guided     L Light     R Route     S Solo     M Memory'
+  local key = 'G Guided   A Adaptive   L Light   R Route   S Solo   M Memory'
   G.text(key, G.fitSize(key, 12, width), l, y + 71, C.dim)
   local labels = { 'Clean', 'Invalid', 'Traffic', 'Skipped' }
   for i, q in ipairs({ 'clean', 'invalid', 'traffic', 'skip' }) do
@@ -193,7 +205,7 @@ local function timeline(rows, x, y, w)
 end
 
 function Board.draw(app, W)
-  local s = app.support
+  local s = current(app)
   if not s then plain('Waiting for lap data.', W) return end
   local t = s.stats or {}
   local x, y, w = area(W)

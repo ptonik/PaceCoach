@@ -78,6 +78,20 @@ function Voice.say(clip, volume, urgent, maxAgeS, navigation)
     Voice.missing = clip                    -- an older sounds folder: stay silent, say so in Diagnostics
     return
   end
+  if navigation ~= 'spotter' then
+    -- A brake or technique cue cannot interrupt an alongside warning.
+    if Voice.playing and Voice.playing.navigation == 'spotter' then return end
+    for _,q in ipairs(Voice.queue) do if q.navigation == 'spotter' then return end end
+    if Voice.calm then
+      if clip == 'good' or clip == 'nice' or clip == 'better' or clip == 'thats_it' then return end
+      local brake = clip == 'brake' or clip == 'beep'
+      if not navigation and not brake and maxAgeS and maxAgeS <= 2 and clip ~= 'fixed' then
+        if Voice.clock < (Voice.nextTechnique or 0) then return end
+        Voice.nextTechnique = Voice.clock + 5
+      end
+      if navigation then maxAgeS = math.min(maxAgeS or 1.8,1.8) end
+    end
+  end
   if urgent then
     Voice.queue = {}
     if Voice.playing then

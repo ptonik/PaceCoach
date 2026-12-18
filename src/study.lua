@@ -42,7 +42,9 @@ function Study.review(app, k, source)
       data.check = 'Can you repeat that pass and hold the exit speed?'
       if not data.improved and (data.id == 'brakeEarly' or data.id == 'brakeLate') then
         data.title = 'Hold the marker'
-        data.why = 'You hit the practice target. Repeating it tells you more than moving the marker again.'
+        if not data.evidence or data.evidence.verified then
+          data.why = 'You hit the practice target. Repeating it tells you more than moving the marker again.'
+        end
       end
     end
   end

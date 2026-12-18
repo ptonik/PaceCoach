@@ -61,7 +61,7 @@ function Real.load(sessionText, comboText)
   -- Each lap as 60 samples a second, with how far it ran from the line.
   local samples, dt = {}, 1 / 60
   local out = { world = world, store = store, samples = samples, laps = {}, valid = {},
-    help = {}, quality = {}, reference = teacher or best,
+    help = {}, quality = {}, helpMap = {}, reference = teacher or best,
     teacherMs = teacher and teacher.timeMs or nil,
     fake = { mirror = mirror, lengthM = (n > config.grid.minCells and n < config.grid.maxCells) and n * config.grid.cellM or nil } }
   local function at(arr, j, f)
@@ -70,6 +70,7 @@ function Real.load(sessionText, comboText)
   end
   for li, lap in ipairs(laps) do
     out.laps[li] = lap.timeMs
+    out.helpMap[li] = lap.helpMap
     out.valid[li], out.help[li], out.quality[li] = lap.valid, lap.help, lap.quality
     local off = {}
     for i = 1, n do

@@ -3,6 +3,7 @@
 local Lesson = require('src/lesson')
 local cfg = require('src/config').lesson
 local U = require('src/util')
+local Evidence = require('src/evidence')
 local Learning = {}
 
 -- Sign makes a positive reading mean "more of this problem". Each rule
@@ -167,6 +168,10 @@ local function progress(now, before, mph)
   local id = cause(before)
   local rule = rules[id]
   if not rule or not rule.field or not finite(before.lossMs) or not finite(now.lossMs) then return end
+  if now.detail and now.detail.measured then
+    local comparison = Evidence.compare(before, now, id)
+    if not comparison.verified then return end
+  end
   local gain = before.lossMs - now.lossMs
   if gain < cfg.betterMs then return end
   local old, new = measure(before, id, rule), measure(now, id, rule)
@@ -222,7 +227,12 @@ local function analyse(list, mph)
           local split = now.drill and 'to the exit' or 'over the segment'
           observed = string.format('You gained %.2f s %s with the same brake point. %s',
             (before.lossMs - now.lossMs) / 1000, split, gap(now))
-          local held = review(id, 'Same marker, quicker pass', observed,
+          local clipped = now.detail and now.detail.brakeClipped or before.detail and before.detail.brakeClipped
+          if clipped then
+            observed = string.format('You gained %.2f s %s. We cannot confirm the same brake point.',
+              (before.lossMs - now.lossMs) / 1000, split)
+          end
+          local held = review(id, clipped and 'Hold the marker' or 'Same marker, quicker pass', observed,
             'The brake point alone cannot explain this gain. Compare how you applied and released the pedal.',
             rule.repeatCue, 'Can you repeat the time and exit speed from that marker?')
           held.confirm = true
@@ -249,11 +259,57 @@ function Learning.review(passes, mph)
   local list = {}
   for i = #passes, math.max(1, #passes - 5), -1 do
     local p, first = passes[i], list[1]
-    if first and (p.reference ~= first.reference or p.drill ~= first.drill) then break end
+    if first and (p.reference ~= first.reference or p.drill ~= first.drill
+        or (p.detail and p.detail.context) ~= (first.detail and first.detail.context)) then break end
     if not p.traffic then list[#list + 1] = p end
   end
   if #list == 0 then return nil end
   local result = analyse(list, mph)
+  local now, before = list[1], list[2]
+  local d = now.detail
+  if d and d.measured and result.id ~= 'offTrack' then
+    local proof = now.evidence
+    if not proof and before and rules[cause(before)] then
+      proof = Evidence.compare(before, now, cause(before))
+    end
+    result.chain = Evidence.chain(now, mph)
+    result.evidence = proof
+    result.confidence = 'hypothesis'
+    if (d.brakeClipped or d.refBrakeClipped) and (result.id == 'brakeEarly' or result.id == 'brakeLate') then
+      if not result.confirm then result.observed = 'The trace starts under braking. ' .. gap(now) end
+      result.why = 'The marker falls outside this trace. We cannot tell where braking started.'
+      result.experiment = 'Hold a visible brake marker and repeat the same approach.'
+      result.check = 'Can you match the exit and the split down the straight?'
+      result.confidence = 'uncertain'
+    elseif proof and (proof.status == 'mismatch' or proof.status == 'missing' or proof.status == 'drill') then
+      result.why = proof.why
+      result.confidence = 'uncertain'
+      result.experiment = now.drill and 'Try this turn on a complete lap.' or 'Use the same line and match your approach speed.'
+      result.check = 'Compare the exit speed and the next split on two clean passes.'
+    elseif proof and proof.status == 'mixed' then
+      result.why = proof.why
+      result.experiment = 'Hold the other inputs steady. Repeat one change at a time.'
+      result.check = 'Does the same gain survive on the straight?'
+      result.confidence = 'mixed'
+    elseif proof and proof.status == 'tradeoff' then
+      result.why = proof.why
+      result.experiment = 'Go back to your earlier marker. Hold the entry speed steady.'
+      result.check = 'Check both the exit and the end of the straight.'
+      result.confidence = 'uncertain'
+    elseif proof and proof.verified then
+      result.why = proof.why
+      result.confidence = 'supported'
+      if rules[proof.id] and proof.id ~= result.id then
+        result.why = rules[proof.id].title .. ' improved on a matched approach. Other inputs need a separate check.'
+      end
+    elseif finite(d.approachDiffKmh) and math.abs(d.approachDiffKmh) > 5 then
+      result.why = 'You arrived at a different speed. Some of this gap may come from the previous exit.'
+      result.confidence = 'uncertain'
+    elseif rules[result.id] then
+      result.why = result.why .. ' Test this on a matched approach.'
+    end
+    if result.chain then result.observed = result.observed .. ' ' .. result.chain .. ' vs reference.' end
+  end
   result.count, result.total = 0, #list
   for _, p in ipairs(list) do
     if cause(p) == result.id then result.count = result.count + 1 end

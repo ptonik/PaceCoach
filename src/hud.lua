@@ -54,7 +54,7 @@ local CUE_BG = { brake = C.brakeBg, lift = C.liftBg, throttle = C.goodBg, info =
 local function cornerCard(app, W, s)
   local card, spot = app.card, app.spot
   local traffic = app.inTraffic or (spot and (spot.traffic or spot.left or spot.right))
-  local mode = app.support and app.support.mode or 'guided'
+  local mode = app.cueMode or (app.support and app.support.mode) or 'guided'
   local memory, route, light = mode == 'memory', mode == 'route', mode == 'light'
   local cue = card.cue
   if memory or route or (light and cue == 'throttle') then cue = nil end
@@ -116,7 +116,7 @@ local function cornerCard(app, W, s)
     local nextMode = app.support.next
     local note = route and 'Directions only' or 'Memory lap'
     if memory and app.recall then note = 'Route only   /   ' .. app.recall.name .. ' exit check' end
-    if route and nextMode ~= mode then note = Support.names[nextMode] .. ' at the next timing line' end
+    if route and app.support.mode == mode and nextMode ~= mode then note = Support.names[nextMode] .. ' at the next timing line' end
     G.text(note, 15 * s, x, 70 * s, C.dim)
     return h + 4 * s, true
   end
@@ -130,7 +130,7 @@ local function cornerCard(app, W, s)
   end
   local nextTurn = card.nextCorner
   local follow
-  if not light and nextTurn and (card.phase == 'exit' or (card.nextGapM or math.huge) <= 250) then
+  if not light and nextTurn and (not app.fade or app.fade:mode(app.recorder.lap,nextTurn.index) ~= 'solo') and (card.phase == 'exit' or (card.nextGapM or math.huge) <= 250) then
     follow = S.status.thenWord .. ' ' .. nextTurn.name .. ' ' .. cornerWords(nextTurn)
     if card.phase == 'exit' then follow = follow .. ' in ' .. distanceText(card.nextGapM or 0) end
   end
@@ -172,6 +172,7 @@ end
 local function cornerStrip(app, W, s, y)
   local plan, k = app.coachPlan, app.segIdx
   if not (app.settings.cornerStrip and plan and k and app.track) then return y end
+  if app.fade and app.fade:mode(app.recorder.lap, k) ~= 'guided' then return y end
   local sl, tg, seg = plan.exitSlices[k], plan.exitTargets[k], app.segs[k]
   if not (sl and tg and seg) then return y end
   local track = app.track
@@ -408,13 +409,15 @@ local function soloCard(app, W, s)
   local spot = app.spot
   local side = spot and (spot.left or spot.right)
   local label = app.settings.spotter and 'Spotter only' or 'Coach off'
-  if app.support.next ~= 'solo' then label = Support.names[app.support.next] .. ' at the next line' end
+  if app.support.mode ~= 'solo' then
+    label = 'Quiet corner'
+  elseif app.support.next ~= 'solo' then label = Support.names[app.support.next] .. ' at the next line' end
   if side then
     label = (spot.left and spot.right and S.spot.threeWide or spot.left and S.spot.carLeft or S.spot.carRight).text
   end
   G.rect(0, 0, W, 42 * s, side and C.brakeBg or C.cardBg, 6 * s)
   G.mark(16 * s, 16 * s, s, side and C.white or C.green)
-  G.text('SOLO', 16 * s, 43 * s, 10 * s, C.white)
+  G.text(app.support.mode == 'solo' and 'SOLO' or 'QUIET', 16 * s, 43 * s, 10 * s, C.white)
   G.textRight(label, (side and 21 or 15) * s, W - 15 * s, (side and 7 or 11) * s, side and C.white or C.dim)
   if app.lastError then G.text(S.status.error, 13 * s, 10 * s, 46 * s, C.red) end
 end
@@ -427,7 +430,8 @@ function Hud.draw(app)
   local y, urgent
 
   local support = app.support
-  if app.state == 'ready' and support and support.mode == 'solo' then return soloCard(app, W, s) end
+  local mode = app.cueMode or support and support.mode or 'guided'
+  if app.state == 'ready' and mode == 'solo' then return soloCard(app, W, s) end
   if app.state == 'incompatible' then
     y = statusCard(S.status.incompatible, W, s)
   elseif app.state == 'init' or app.state == 'sampling' then
@@ -443,8 +447,8 @@ function Hud.draw(app)
     y = statusCard(S.status.loading, W, s)
   end
 
-  if support and support.mode ~= 'guided' then
-    if support.mode == 'light' and support.next ~= support.mode and not urgent then
+  if support and mode ~= 'guided' then
+    if support.mode == mode and mode == 'light' and support.next ~= support.mode and not urgent then
       G.text(Support.names[support.next] .. ' at the next line', 14 * s, 12 * s, y, C.yellow)
     end
     if app.lastError then G.text(S.status.error, 13 * s, 10 * s, y + 20 * s, C.red) end

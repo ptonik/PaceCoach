@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-docs/replay.html}"
-LAPS="${2:-20}"
+LAPS="${2:-30}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

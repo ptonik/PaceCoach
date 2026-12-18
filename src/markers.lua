@@ -86,7 +86,10 @@ local function drawAll(app, plan)
   local aheadCells = math.floor(cfg.aheadM / track.cellM)
   local lift, half = cfg.liftM, cfg.halfWidthM
 
-  -- The ribbon.
+  -- Clip the ribbon and every marker at the boundary of a quiet segment.
+  local function visible(i)
+    return not app.fade or app.fade:mode(app.recorder.lap,app.fade.owner[i]) == 'guided'
+  end
   local i0 = cell
   local x0, y0, z0 = lap.x[i0], (pts[i0].y or 0) + lift, lap.z[i0]
   for k = cfg.stepCells, aheadCells, cfg.stepCells do
@@ -94,7 +97,7 @@ local function drawAll(app, plan)
     local x1, y1, z1 = lap.x[i1], (pts[i1].y or 0) + lift, lap.z[i1]
     local dx, dz = x1 - x0, z1 - z0
     local len = math.sqrt(dx * dx + dz * dz)
-    if len > 0.01 and len < 60 then
+    if len > 0.01 and len < 60 and visible(i0) and visible(i1) then
       local sx, sz = -dz / len * half, dx / len * half
       local color = YELLOW
       if lap.brake[i0] > 0.1 then
@@ -110,7 +113,7 @@ local function drawAll(app, plan)
   -- Brake bars and slowest-point squares for the corners coming up.
   for k, _ in ipairs(track.corners) do
     local tg = plan.targets and plan.targets[k]
-    if tg then
+    if tg and (not app.fade or app.fade:mode(app.recorder.lap,k) == "guided") then
       local bc = tg.brakeCell
       if bc and U.forward(cell, bc, n) <= aheadCells then
         local p, q = pts[bc], pts[(bc % n) + 1]
@@ -175,7 +178,7 @@ local function drawCones(app, plan)
   for k, c in ipairs(track.corners) do
     local tg = plan.targets and plan.targets[k]
     local info = app.live and app.live.info[k]
-    if tg then
+    if tg and (not app.fade or app.fade:mode(app.recorder.lap,k) == "guided") then
       local inside = (c.dir == 'left') and 1 or -1          -- +1: the inside of the corner is on the left
       local function at(target, side, size, color)
         if not target or U.forward(cell, target, n) > aheadCells then return end
@@ -213,10 +216,12 @@ end
 -- The lead car: the benchmark, a moment ahead of the driver.
 local function drawGhost(app, plan)
   local cfg, lap, track, pts = config.ghost, plan.lap, app.track, app.points
+  if app.settings.chaseSelf and app.priorBest then lap = app.priorBest end
   Markers.ghostShown = false
   if (app.car.speedKmh or 0) < cfg.minKmh then return end
   local cell = Track.cellAt(track, app.car.pos or 0)
   local gc, braking = Ghost.locate(lap, cell, cfg.leadS)
+  if gc and app.fade and app.fade:mode(app.recorder.lap,app.fade.owner[gc]) ~= 'guided' then return end
   if not gc or U.forward(cell, gc, track.n) * track.cellM < cfg.minGapM then return end
   local x, z, fx, fz = Ghost.pose(lap, gc)
   if not x then return end
@@ -249,8 +254,9 @@ end
 -- Called from the 3D render callback.
 function Markers.draw(app)
   if Markers.disabled then return end
-  if app.support and app.support.mode ~= 'guided' then
-    Markers.cones, Markers.ghostShown, Markers.status = 0, false, 'hidden in ' .. app.support.mode .. ' mode'
+  local mode = app.cueMode or app.support and app.support.mode or 'guided'
+  if mode ~= 'guided' then
+    Markers.cones, Markers.ghostShown, Markers.status = 0, false, 'hidden in ' .. mode .. ' mode'
     return
   end
   if not app.settings.line3d then

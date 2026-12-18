@@ -109,6 +109,7 @@ button[aria-pressed=true]:not(#sound) { background: #ffda5414; color: var(--yell
 #lapStrip button[data-mode="route"] { --ribbon: #70cdd1 }
 #lapStrip button[data-mode="solo"] { --ribbon: var(--gas) }
 #lapStrip button[data-mode="memory"] { --ribbon: #c4a3ff }
+#lapStrip button[data-mode="adaptive"] { --ribbon: #ffba77 }
 #lapStrip button:hover { background: #252b2e }
 #lapStrip button[aria-current="true"] { border-color: var(--yellow); background: #ffda5412; color: var(--yellow) }
 #lapStrip span { color: var(--ribbon); font: 600 11px/1 var(--body) }
@@ -248,6 +249,75 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
   .results td button { max-width: 105px }
   .mode { font-size: 10px }
 }
+/* The session debrief */
+.debrief { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr); margin-bottom: 14px }
+.debrief-copy { padding: clamp(18px, 2.45vw, 32px); display: flex; flex-direction: column; justify-content: center; gap: 18px }
+.debrief-copy h2 { font-size: clamp(37px, 4.2vw, 57px); font-weight: 780; letter-spacing: -.06em; line-height: 1.04; text-wrap: balance; margin: 9px 0 }
+.debrief-copy .label { color: var(--yellow) }
+#paceBasis, #evidence { color: #c1c9cf; font-size: 14px; text-wrap: pretty }
+#evidence { padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink) }
+#practice { margin-top: 5px; font-size: 15px; font-weight: 550; text-wrap: pretty }
+#saveCard { background: var(--yellow); color: var(--well) }
+#saveCard:hover { background: #ffe797 }
+#saveCard svg { margin-right: 6px }
+.debrief-copy .group { gap: 8px; flex-wrap: wrap }
+.debrief[data-single="true"] { display: block }
+.debrief[data-single="true"] .debrief-copy { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center }
+.debrief[data-single="true"] #evidence { display: none }
+.debrief[data-single="true"] .group { grid-column: 1 / -1 }
+.duel { min-width: 0; padding: 14px; background: var(--well); border-left: 1px solid var(--line) }
+.duel .split { flex-wrap: wrap; gap: 5px }
+#segment { max-width: 100%; color: var(--yellow) }
+.duel-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-block: 10px }
+.duel figure { margin: 0; min-width: 0; position: relative; border-radius: 6px; background: var(--panel); overflow: hidden }
+.duel figure canvas { height: clamp(220px, 23vw, 277px) }
+.duel figcaption { position: absolute; top: 0; inset-inline: 0; background: linear-gradient(#0a0c0eea, transparent); padding: 12px 12px 24px; color: var(--ink) }
+.duel figcaption strong { display: block; font: italic 800 clamp(28px, 3vw, 42px)/1.1 var(--body); letter-spacing: -.05em; margin-top: 3px }
+.duel figcaption strong::after { content: ' km/h'; font: 600 11px var(--mono); letter-spacing: 0 }
+#lateView figcaption { color: var(--yellow) }
+.duel-time { text-align: right }
+#localGap { font: 650 16px/1.2 var(--mono); letter-spacing: -.025em }
+#slice { margin-block: 3px; width: 100%; height: 28px; cursor: ew-resize; accent-color: var(--yellow) }
+.duel .legend { gap: 8px 14px; font-size: 10px }
+.duel .group { gap: 5px }
+.duel .group button { padding: 0 11px; font-size: 13px }
+#playSlice { min-width: 78px }
+#sliceStatus { color: var(--muted); font: 12px var(--mono) }
+#cardError { color: var(--brake); font-size: 13px }
+.duel details { border: none; padding: 0 }
+.duel summary { color: var(--muted); padding-bottom: 0 }
+.duel details p { margin: 6px 0 0 }
+.telemetry .monitor { display: block }
+.telemetry .track { height: clamp(260px, 46vw, 520px) }
+.telemetry .console { border: none; padding: 12px 18px; display: grid; grid-template-columns: 1fr 1.6fr; align-items: center }
+.telemetry #compare { padding: 0; border-top: 0 }
+@media (max-width: 930px) {
+  .debrief { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) }
+  .debrief-copy { gap: 13px }
+  .duel { padding: 12px }
+  .duel .legend { letter-spacing: 0; gap: 7px }
+}
+@media (max-width: 760px) {
+  .debrief, .debrief[data-single="true"] .debrief-copy { display: block }
+  .debrief-copy { padding: 16px; gap: 11px }
+  .debrief-copy h2 { margin: 5px 0 }
+  .debrief-copy > * + * { margin-top: 11px }
+  #evidence { padding-top: 10px }
+  #paceBasis, #evidence, #practice { font-size: 13px }
+  .duel { border-left: none; border-top: 1px solid var(--line); padding: 10px }
+  .duel figure canvas { height: clamp(224px, 50vw, 268px) }
+  .duel figcaption { font-size: 10px; padding: 9px 8px 18px }
+  .duel .group { flex-wrap: wrap }
+  .duel .group button { font-size: 12px }
+  .telemetry .track { aspect-ratio: auto }
+  .telemetry .console { grid-template-columns: 1fr }
+}
+@media (max-width: 420px) {
+  .duel .group button { padding: 0 8px }
+  .duel .legend { font-size: 9px }
+  #sliceStatus { font-size: 11px }
+  .debrief-copy button { font-size: 13px }
+}
 </style>
 </head>
 <body>
@@ -270,6 +340,60 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
     </dl>
   </header>
   <noscript>Enable JavaScript to play this offline session.</noscript>
+  <section id="debrief" class="debrief panel" aria-labelledby="headline" hidden>
+    <div class="debrief-copy">
+      <div>
+        <p id="sessionType" class="label"></p>
+        <h2 id="headline"></h2>
+        <p id="paceBasis"></p>
+      </div>
+      <p id="evidence"></p>
+      <div>
+        <h3 class="label">Next run</h3>
+        <p id="practice"></p>
+      </div>
+      <div class="group">
+        <button id="saveCard" type="button" title="Save an image locally. No upload.">
+          <svg viewBox="0 0 18 18" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><path d="M9 1v10m-4-4 4 4 4-4M2 11v5h14v-5"/></svg>Save PNG
+        </button>
+        <button id="fullReplay" type="button">Full replay ↓</button>
+      </div>
+      <p id="cardError" role="status" hidden></p>
+    </div>
+    <div id="duel" class="duel">
+      <div class="split">
+        <select id="segment" aria-label="Corner to compare"></select>
+        <div class="duel-time"><span id="localGap"></span><p class="label">Later vs earlier</p></div>
+      </div>
+      <div class="duel-pair">
+        <figure id="earlyView">
+          <canvas role="img" aria-label="Earlier pass and pedal traces"></canvas>
+          <figcaption class="label"><span id="earlyLabel"></span><strong id="earlySpeed"></strong></figcaption>
+        </figure>
+        <figure id="lateView">
+          <canvas role="img" aria-label="Later pass and pedal traces"></canvas>
+          <figcaption class="label"><span id="lateLabel"></span><strong id="lateSpeed"></strong></figcaption>
+        </figure>
+      </div>
+      <div class="split">
+        <div class="legend"><span class="brake">Brake</span><span class="gas">Throttle</span>Line = apex</div>
+        <span id="sliceStatus"></span>
+      </div>
+      <input id="slice" type="range" min="0" max="1000" value="0" step="1" aria-label="Position through both passes">
+      <div class="group">
+        <button id="playSlice" type="button">Play</button>
+        <button id="loopSlice" type="button" aria-pressed="false">Loop</button>
+        <button id="apexSlice" type="button">Apex</button>
+        <button id="race" type="button" aria-pressed="false" title="Show the earlier car at the same elapsed time">Ghost</button>
+      </div>
+      <details>
+        <summary>How the comparison works</summary>
+        <p id="pairBasis"></p>
+        <p>Both views follow the same track position. The gap compares elapsed time from a common marker. Turn on Ghost to see where the earlier car was at the same elapsed time in the right view.</p>
+        <p>Times are estimated between samples. Lines and track edges are schematic. The PNG includes the selected corner and summary. It stays on this device.</p>
+      </details>
+    </div>
+  </section>
   <div id="challenge" class="challenge split" hidden>
     <p><strong>Read the lap</strong><span class="hint" id="invitation"></span></p>
     <div class="group">
@@ -379,7 +503,7 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
         <span>Loop</span>
       </button>
     </div>
-    <div class="summary">
+    <div class="summary" id="lapSummary">
       <h2 class="label" id="focusTitle"></h2>
       <p id="advice"></p>
       <div class="group">
@@ -403,7 +527,7 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
     <p class="hint" id="soloRange" hidden></p>
     <details>
       <summary>How to read your progress</summary>
-      <p>Guided gives full coaching. Light keeps directions and brake prompts. Route keeps directions alone. Solo keeps only the spotter. Memory is a separate exercise.</p>
+      <p>Guided gives full coaching. Light keeps directions and brake prompts. Route keeps directions alone. Solo keeps only the spotter. Adaptive varies help by corner. Memory is a separate exercise.</p>
       <p>The clean count covers up to ten recent Solo laps, counting clean and invalid attempts. Traffic and skipped laps stay out. Pace compares your last three clean Solo laps with the three before them and the last three clean Guided laps in this replay. A change within 0.1% counts as steady.</p>
       <p id="recreatedNote" hidden>Lap labels record the original guidance. The replay reconstructs the HUD and voice, so the cues can differ from the ones you had in the car.</p>
     </details>
@@ -446,7 +570,7 @@ function independenceProgress(laps) {
   const modes = new Map([
     ['guided', ['Guided', 'Full coaching']], ['light', ['Light', 'Directions and brake prompts']],
     ['route', ['Route', 'Directions only']], ['solo', ['Solo', 'Spotter only']],
-    ['memory', ['Memory', 'Manual exercise']],
+    ['memory', ['Memory', 'Manual exercise']], ['adaptive', ['Adaptive', 'Help varies by corner']],
   ]);
   if (!laps.some(lap => modes.has(lap.help))) return null;
   const status = new Map([['clean', 'Clean'], ['invalid', 'Invalid'], ['traffic', 'Traffic'], ['skip', 'Skipped']]);
@@ -486,6 +610,264 @@ function independenceProgress(laps) {
     spread: spread(latest), previousSpread: spread(earlier),
     firstSolo: solo.length && items.some(i => modes.has(i.lap.help) && i.lap.help !== 'solo') ? solo[0].lap : null,
   };
+}
+
+// Compare the driver's own telemetry on one fixed interval, never by
+// subtracting deltas against two potentially different reference laps.
+function passAt(row, key, value) {
+  let lo = 0, hi = row.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (row[mid][key] <= value) lo = mid; else hi = mid;
+  }
+  const a = row[lo], b = row[hi];
+  const u = Math.max(0, Math.min(1, (value - a[key]) / (b[key] - a[key])));
+  const f = [];
+  for (const i of [POS, LT, X, Z, V, GAS, BRK]) f[i] = a[i] + (b[i] - a[i]) * u;
+  const angle = b[H] - a[H];
+  f[H] = a[H] + u * Math.atan2(Math.sin(angle), Math.cos(angle));
+  return f;
+}
+
+function sessionDebrief(data, lookBack = true) {
+  const valid = data.laps.filter(l => l.valid && Number.isFinite(l.ms) && l.ms > 0 && l.quality !== 'invalid');
+  const best = valid.reduce((a, b) => !a || b.ms < a.ms ? b : a, null);
+  const names = new Map([['solo', 'Solo'], ['guided', 'Guided'], ['light', 'Light'], ['route', 'Route'], ['adaptive', 'Adaptive']]);
+  // Prefer evidence of independent driving. Never count a manual exercise,
+  // skipped lap or a traffic lap as a clean pass in a three-lap block.
+  const groups = Array.from(names, ([key, label]) => ({
+    label, laps: valid.filter(l => l.help === key && l.quality === 'clean')
+  }));
+  const selected = groups.find(g => g.laps.length >= 6) || groups.find(g => g.laps.length >= 2);
+  const legacy = valid.filter(l => (!l.help || l.help === 'unknown') &&
+    (!l.quality || l.quality === 'clean' || l.quality === 'skip'));
+  const pool = selected ? selected.laps : legacy;
+  const blocks = !!selected && pool.length >= 6;
+  const group = blocks ? pool.slice(-6) : pool.length >= 2 ? [pool[0], pool[pool.length - 1]] : [];
+  const brief = { best, blocks, label: selected ? selected.label : 'Recorded', pairs: [], group };
+  if (!group.length) return brief;
+  const middle = (list, pick) => list.slice().sort((a, b) => pick(a) - pick(b))[Math.floor(list.length / 2)];
+  const half = group.length / 2;
+  if (blocks) {
+    brief.previous = middle(group.slice(0, half), lap => lap.ms).ms;
+    brief.latest = middle(group.slice(half), lap => lap.ms).ms;
+    brief.delta = brief.latest - brief.previous;
+    brief.steady = Math.abs(brief.delta) * 1000 <= brief.previous;
+  }
+  const rows = new Map(group.map(l => [l.n, []]));
+  for (const f of data.frames) {
+    const row = rows.get(f[LAP]);
+    if (row) row.push(f);
+  }
+  const n = data.track.length / 2, length = data.lengthM;
+  if (!n || !Number.isFinite(length) || length <= 0) return brief;
+  const corners = data.corners;
+  for (let k = 0; k < corners.length; k++) {
+    const c = corners[k], entry = c.from / n, exit = c.to / n;
+    if (!(0 < entry && entry < c.pos && c.pos < exit && exit < 1)) continue;
+    // Include the approach and run-out only to the extent that they belong
+    // to this corner. Never silently wrap to another lap.
+    const prev = k ? corners[k - 1].to / n : 0;
+    const next = k + 1 < corners.length ? corners[k + 1].from / n : 1;
+    const start = entry - Math.min(60 / length, Math.max(0, (entry - prev) / 2));
+    const end = exit + Math.min(25 / length, Math.max(0, (next - exit) / 2));
+    const passes = [];
+    for (const lap of group) {
+      const source = rows.get(lap.n);
+      const first = source.findIndex(f => f[POS] >= start);
+      const last = source.findIndex(f => f[POS] >= end);
+      if (first < 0 || last - first < 8) break;
+      const row = source.slice(Math.max(first - 1, 0), last + 1);
+      if (row[0][POS] > start || row.some((f, i) => {
+        const p = row[i - 1];
+        return ![LT, POS, V, X, Z, H, GAS, BRK].every(ch => Number.isFinite(f[ch])) ||
+          f[V] < 10 || f[V] > 600 || f[GAS] < 0 || f[GAS] > 1 || f[BRK] < 0 || f[BRK] > 1 ||
+          (p && (f[POS] <= p[POS] || f[LT] <= p[LT] || f[LT] - p[LT] > 120));
+      })) break;
+      const t0 = passAt(row, POS, start)[LT], ms = passAt(row, POS, end)[LT] - t0;
+      const out = Math.round(passAt(row, POS, exit)[V]);
+      passes.push({ lap, row, t0, ms, out });
+    }
+    if (passes.length !== group.length) continue;
+    const before = middle(passes.slice(0, half), p => p.ms);
+    const after = middle(passes.slice(half), p => p.ms);
+    const ms = after.ms - before.ms;
+    // One fast outlier never qualifies as a repeated change.
+    const repeated = blocks && Math.abs(ms) >= 80 &&
+      passes.slice(half).every(p => (p.ms - before.ms) * Math.sign(ms) >= 50);
+    const score = (repeated ? 1e6 : 0) + Math.abs(ms);
+    brief.pairs.push({ k, c, start, end, entry, exit, before, after, ms, repeated, score,
+      label: brief.label, sourceLaps: group.map(l => l.n).join(', ') });
+  }
+  brief.pick = brief.pairs.reduce((a, b) => !a || b.score > a.score ? b : a, null);
+  // A steady finish can follow a genuine earlier change. Only consider
+  // the first complete window in each mode. Keep the current headline,
+  // label the historical window explicitly and keep today's turns available.
+  if (lookBack && blocks && brief.steady && !brief.pick?.repeated) {
+    let earlier;
+    for (const g of groups) {
+      if (g.laps.length < 6 || g.laps[5].n >= group[0].n) continue;
+      const { pick } = sessionDebrief({ ...data, laps: g.laps.slice(0, 6) }, false);
+      if (pick?.repeated && (!earlier || pick.score > earlier.score)) earlier = pick;
+    }
+    if (earlier) {
+      earlier.history = true;
+      brief.pairs.unshift(earlier);
+      brief.pick = earlier;
+    }
+  }
+  return brief;
+}
+
+function comparePasses(pair, progress) {
+  const { before, after, start, end } = pair;
+  const pos = start + (end - start) * Math.max(0, Math.min(1, progress));
+  const a = passAt(before.row, POS, pos), b = passAt(after.row, POS, pos);
+  const elapsed = b[LT] - after.t0;
+  const ghost = elapsed <= before.ms ? passAt(before.row, LT, before.t0 + elapsed) : null;
+  return { a, b, pos, ghost, elapsed, delta: elapsed - (a[LT] - before.t0) };
+}
+
+// One set of claims for the page and the card. Only the two disjoint
+// three-lap medians get an improvement headline.
+function debriefCopy(summary, pair, formatLap) {
+  const { best, blocks, label, latest, previous, delta, steady } = summary;
+  const time = ms => (Math.abs(ms) / 1000).toFixed(3) + ' s';
+  let headline = best ? formatLap(best.ms) : 'Start clean';
+  let basis = best ? 'Fastest valid lap · Lap ' + best.n + '. Six clean laps in one mode unlock a pace trend.' :
+    'No valid lap to use as a baseline yet.';
+  if (blocks) {
+    headline = steady ? 'Steady pace' : time(delta) + (delta < 0 ? ' faster' : ' slower');
+    basis = formatLap(previous) + ' → ' + formatLap(latest) + ' · ' + label + ' median, previous 3 clean laps vs latest 3.';
+  }
+  let evidence = '', drill = best ? 'Repeat three clean laps in one mode. Use the same turn-in marker and compare your times.' :
+    'Pick a comfortable pace. Finish one lap inside the track limits before changing anything.';
+  if (pair) {
+    const { c, before, after, ms, repeated } = pair;
+    const direction = ms < 0 ? 'faster' : 'slower';
+    const difference = (Math.abs(ms) / 1000).toFixed(2) + ' s ' + direction;
+    const segment = Math.abs(ms) < 50 ? 'Less than 0.05 s separated the two passes.' :
+      (blocks ? 'The median was ' : 'The later pass was ') + difference + '.';
+    evidence = (pair.history ? 'Earlier ' : '') + pair.label + ' · ' + c.name + '. ' +
+      (repeated ? 'The last 3 of these 6 passes were all ' + direction +
+        ' than the first median. Median change ' + (Math.abs(ms) / 1000).toFixed(2) + ' s.' : segment) +
+      ' Exit speeds ' + before.out + ' → ' + after.out + ' km/h.';
+    const braked = after.row.some(f => f[POS] < c.pos && f[BRK] > .15);
+    drill = 'At ' + c.name + ', use the same ' + (braked ? 'brake marker' : 'turn-in point') +
+      ' for 3 clean laps. Can you keep the exit speeds within 3 km/h of each other?';
+  }
+  return { headline, basis, evidence, drill };
+}
+
+// Draw a local, self-contained result card from the visible comparison.
+// No imported filenames, identifiers or raw telemetry are attached.
+function paintSessionCard(ctx, data, summary, pair, copy) {
+  const white = '#f6f7fa', mint = '#5ae1ac', yellow = '#ffda54', dim = '#acb7bd';
+  const accent = summary.blocks && !summary.steady ? summary.delta < 0 ? mint : '#ff8068' : white;
+  const sans = 'Arial, Helvetica, sans-serif', mono = 'Menlo, Consolas, monospace';
+  function line(x, y, x1, y1, colour, width = 1) {
+    ctx.strokeStyle = colour; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  function type(text, x, y, size, colour, maxWidth, font = sans, weight = 'bold') {
+    ctx.font = weight + ' ' + size + 'px ' + font;
+    ctx.fillStyle = colour; ctx.fillText(text, x, y, maxWidth);
+  }
+  function caption(text, x, y, colour = dim, width = 700) {
+    type(text, x, y, 19, colour, width, mono);
+  }
+  function paragraph(text, x, y, maxWidth, size, color) {
+    ctx.font = 'normal ' + size + 'px ' + sans; ctx.fillStyle = color;
+    let row = '';
+    for (const word of text.split(' ')) {
+      if (row && ctx.measureText(row + ' ' + word).width > maxWidth) {
+        ctx.fillText(row, x, y); row = ''; y += size * 1.3;
+      }
+      row += (row ? ' ' : '') + word;
+    }
+    if (row) ctx.fillText(row, x, y);
+  }
+  ctx.save();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#101417'; ctx.fillRect(0, 0, 1600, 1000);
+  const wash = ctx.createLinearGradient(880, 0, 1540, 620);
+  wash.addColorStop(0, '#13191c'); wash.addColorStop(1, '#1e292b');
+  ctx.fillStyle = wash; ctx.fillRect(909, 143, 627, 448);
+  for (let x = 925; x < 1536; x += 32) line(x, 143, x, 591, '#ffffff0b');
+  for (let y = 159; y < 591; y += 32) line(909, y, 1536, y, '#ffffff0b');
+  for (let i = 0; i < 3; i++) line(69 + i * 17, 91, 82 + i * 17, 55, yellow, 11);
+  type('PaceCoach', 137, 90, 45, white, 310, sans, 'italic 900');
+  ctx.textAlign = 'right';
+  caption((data.mode === 'real' ? 'RECORDED SESSION' : 'SCRIPTED DEMO') + '    /    ' +
+    data.laps.length + (data.laps.length === 1 ? ' LAP' : ' LAPS') + '    /    ' + (data.lengthM / 1000).toFixed(2) + ' KM', 1536, 82, yellow);
+  ctx.textAlign = 'left';
+  line(64, 124, 1536, 124, '#475157');
+  caption(summary.blocks ? summary.label.toUpperCase() + '   /   MEDIAN LAP TIME' : 'SESSION   /   BASELINE', 64, 194);
+  type(copy.headline, 55, 331, 113, accent, 800, sans, 'italic 900');
+  paragraph(copy.basis, 64, 397, 768, 30, white);
+  if (summary.blocks) {
+    const times = summary.group.map(l => l.ms), low = Math.min(...times), high = Math.max(...times);
+    const scale = Math.max(high - low, 100);
+    for (let i = 0; i < times.length; i++) {
+      const x = 64 + i * 129 + (i >= 3 ? 17 : 0);
+      const height = 14 + (high - times[i]) / scale * 48;
+      ctx.fillStyle = i < 3 ? '#65737b' : accent; ctx.fillRect(x, 556 - height, 113, height);
+      caption('L' + summary.group[i].n, x, 584);
+    }
+    caption('QUICKER ↑', 64, 476, dim);
+  }
+  const n = data.track.length / 2;
+  const xs = data.track.filter((v, i) => i % 2 === 0), zs = data.track.filter((v, i) => i % 2 === 1);
+  const l = Math.min(...xs), r = Math.max(...xs), b = Math.min(...zs), top = Math.max(...zs);
+  const s = Math.min(524 / Math.max(1, r - l), 322 / Math.max(1, top - b));
+  const px = i => 1222 + (xs[i] - (l + r) / 2) * s, py = i => 355 - (zs[i] - (top + b) / 2) * s;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  function route(from, to, colour, width) {
+    ctx.beginPath(); ctx.moveTo(px(from), py(from));
+    for (let i = from + 1; i <= to; i++) ctx.lineTo(px(i % n), py(i % n));
+    ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke();
+  }
+  route(0, n, '#080c0f', 19); route(0, n, white, 8);
+  if (pair) {
+    route(pair.c.from, pair.c.to, yellow, 13);
+    const i = Math.round(pair.c.pos * n) % n;
+    ctx.fillStyle = yellow; ctx.beginPath(); ctx.arc(px(i), py(i), 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#101417'; ctx.beginPath(); ctx.arc(px(i), py(i), 5, 0, Math.PI * 2); ctx.fill();
+  }
+  caption(pair ? pair.c.name + '   /   ' + pair.c.sev.toUpperCase() + ' ' + pair.c.dir.toUpperCase() :
+    'CIRCUIT   /   ' + data.corners.length + ' TURNS', 936, 564, yellow, 570);
+  line(64, 627, 1536, 627, '#475157');
+  if (pair) {
+    caption('CORNER REVIEW', 64, 686, yellow);
+    paragraph(copy.evidence, 64, 733, 728, 26, white);
+    const earlier = pair.before, later = pair.after;
+    caption('SPEED   /   KM/H', 909, 686);
+    caption('L' + earlier.lap.n, 1320, 686, white); caption('L' + later.lap.n, 1440, 686, yellow);
+    line(1286, 679, 1306, 679, white, 4); line(1406, 679, 1426, 679, yellow, 4);
+    const speeds = [...earlier.row, ...later.row].map(f => f[V]);
+    const floor = Math.floor(Math.min(...speeds) / 10) * 10;
+    const ceiling = Math.max(floor + 20, Math.ceil(Math.max(...speeds) / 10) * 10);
+    for (const [v, y] of [[ceiling, 731], [floor, 900]]) {
+      caption(String(v), 909, y + 7);
+      line(966, y, 1535, y, '#465055');
+    }
+    const x = pos => 966 + 569 * (pos - pair.start) / (pair.end - pair.start);
+    const mark = x(pair.c.pos);
+    line(mark, 731, mark, 900, '#849097'); caption('APEX', Math.min(1470, mark - 23), 938);
+    for (const pass of [earlier, later]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 160; i++) {
+        const pos = pair.start + i / 160 * (pair.end - pair.start);
+        const y = 900 - 169 * (passAt(pass.row, POS, pos)[V] - floor) / (ceiling - floor);
+        if (i) ctx.lineTo(x(pos), y); else ctx.moveTo(x(pos), y);
+      }
+      ctx.strokeStyle = pass === earlier ? white : yellow; ctx.lineWidth = 4;
+      ctx.setLineDash(pass === earlier ? [10, 9] : []); ctx.stroke();
+    }
+  }
+  caption('NEXT RUN', 64, pair ? 852 : 706, yellow);
+  paragraph(copy.drill, 64, pair ? 894 : 766, pair ? 755 : 1100, 25, white);
+  ctx.restore();
 }
 
 // The radio may have no events for an entire Solo lap. A mode transition
@@ -721,12 +1103,14 @@ function readLapQuestions(data, random = Math.random) {
       kerb[mod(j)] = c.dir === 'left' ? 1 : -1;
     }
   }
-  function drawScene(a, b, u) {
-    const [w, h] = fit(scene, sctx), ctx = sctx;
+  function drawScene(a, b, u, view) {
+    const ctx = view ? view.ctx : sctx;
+    const [w, h] = view ? [view.w, view.h] : fit(scene, ctx);
     const mix = (k) => a[k] + (b[k] - a[k]) * u;
-    const x = mix(X), z = mix(Z), gx = mix(GX), gz = mix(GZ);
+    const x = mix(X), z = mix(Z), gx = view ? view.ghost?.[X] : mix(GX), gz = view ? view.ghost?.[Z] : mix(GZ);
     const dh = b[H] - a[H], head = a[H] + Math.atan2(Math.sin(dh), Math.cos(dh)) * u;
-    const scale = Math.min(w / 67, h / 46), ox = w / 2, oy = h * 0.68;
+    const scale = view ? Math.min(w / 36, h / 31) * view.zoom : Math.min(w / 67, h / 46);
+    const ox = w / 2, oy = h * (view ? 0.59 : 0.68);
     const fx = Math.cos(head), fz = Math.sin(head);
     const px = (wx, wz) => ox + ((wx - x) * fz - (wz - z) * fx) * scale;
     const py = (wx, wz) => oy - ((wx - x) * fx + (wz - z) * fz) * scale;
@@ -772,7 +1156,7 @@ function readLapQuestions(data, random = Math.random) {
     for (let j = near - range; j < near + range; j++) {
       const i = mod(j);
       if (kerb[i]) segment(i, kerb[i] * (HALF + 0.77), 1.1, i % 2 ? '#f4634f' : '#f1f0eb');
-      if (R.refName) segment(i, 0, 0.42, R.zone[i] === 'b' ? brake : R.zone[i] === 'g' ? gas : '#a0a9b0');
+      if (!view && R.refName) segment(i, 0, 0.42, R.zone[i] === 'b' ? brake : R.zone[i] === 'g' ? gas : '#a0a9b0');
     }
     if (near < range || near >= N - range) {
       ctx.strokeStyle = '#eee'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]);
@@ -784,7 +1168,7 @@ function readLapQuestions(data, random = Math.random) {
       ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const c of corners) {
+    for (const c of view ? [] : corners) {
       const i = mod(Math.round(c.pos * N)), offset = (c.dir === 'left' ? -1 : 1) * (HALF + 5.5);
       const wx = c.x + nx[i] * offset, wz = c.z + nz[i] * offset;
       const sx = px(wx, wz), sy = py(wx, wz);
@@ -803,9 +1187,10 @@ function readLapQuestions(data, random = Math.random) {
       ctx.lineWidth = 1.5;
       rounded(ctx, -10, -22, 10, 22, 5); ctx.fill(); ctx.stroke();
       if (!ghost) {
-        ctx.fillStyle = yellow; rounded(ctx, -9, -21, 9, 21, 5); ctx.fill();
+        const paint = view ? view.colour : yellow;
+        ctx.fillStyle = paint; rounded(ctx, -9, -21, 9, 21, 5); ctx.fill();
         ctx.fillStyle = '#1a2127'; rounded(ctx, -7, -11, 7, 13, 4); ctx.fill();
-        ctx.fillStyle = yellow; ctx.fillRect(-6, -4, 12, 10); ctx.fillRect(-12, -6, 24, 2);
+        ctx.fillStyle = paint; ctx.fillRect(-6, -4, 12, 10); ctx.fillRect(-12, -6, 24, 2);
         ctx.fillStyle = '#fafaf9';
         ctx.fillRect(-7, -19, 4, 2); ctx.fillRect(3, -19, 4, 2);
         ctx.fillStyle = '#101113'; ctx.fillRect(-11, 14, 22, 3);
@@ -813,6 +1198,20 @@ function readLapQuestions(data, random = Math.random) {
         ctx.fillRect(-8, 18, 5, 3); ctx.fillRect(3, 18, 5, 3);
       }
       ctx.restore();
+    }
+    if (view) {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = view.colour;
+      ctx.globalAlpha = .72;
+      ctx.beginPath();
+      for (const f of view.row) {
+        if (f[POS] > a[POS]) break;
+        ctx.lineTo(px(f[X], f[Z]), py(f[X], f[Z]));
+      }
+      ctx.lineTo(ox, oy); ctx.stroke(); ctx.globalAlpha = 1;
+      if (view.ghost) car(gx, gz, view.ghost[H], true);
+      car(x, z, head, false);
+      return;
     }
     if (R.refName) {
       const angle = Math.atan2(b[GZ] - a[GZ], b[GX] - a[GX]);
@@ -868,6 +1267,175 @@ function readLapQuestions(data, random = Math.random) {
     if (R.refName) {
       channel(REF_BRK, lane + 18, brake, true); channel(REF_GAS, h - 1, gas, true);
     }
+  }
+
+  // Review two passes in lockstep. The later lap supplies the clock. The
+  // left car is sampled at the identical road position, the optional ghost
+  // at the identical elapsed time. The full-session player shares no clock.
+  let pauseComparison = () => {};
+  function setupDebrief() {
+    const summary = sessionDebrief(R);
+    let pair = summary.pick, copy;
+    const early = $('earlyView').querySelector('canvas'), late = $('lateView').querySelector('canvas');
+    const canPlay = !!(pair && early.getContext && late.getContext);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let animation = 0, stamp = null, fraction = 0, loop = false, racing = false;
+    $('debrief').hidden = false;
+    $('debrief').dataset.single = String(!canPlay);
+    $('duel').hidden = !canPlay;
+    $('sessionType').textContent = (R.mode === 'real' ? 'Session debrief' : 'Scripted demo') +
+      (summary.blocks ? '   /   ' + summary.label + ' pace' : '   /   Baseline');
+    if (summary.blocks && !summary.steady) $('headline').className = gain(summary.delta);
+
+    function paintView(canvas, f, pass, colour, ghost, zoom) {
+      const ctx = canvas.getContext('2d'), [w, h] = fit(canvas, ctx);
+      if (!w || !h) return;
+      const roadHeight = h - 63;
+      ctx.save();
+      drawScene(f, f, 0, { ctx, w, h: roadHeight, colour, row: pass.row, ghost, zoom });
+      ctx.restore();
+      ctx.fillStyle = '#171a1d'; ctx.fillRect(0, roadHeight, w, 63);
+      const x0 = 8, span = w - 16;
+      const x = pos => x0 + span * (pos - pair.start) / (pair.end - pair.start);
+      ctx.font = 'bold ' + (w < 195 ? 10 : 11) + 'px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      function pedal(key, y, colour) {
+        ctx.fillStyle = '#2c3237'; ctx.fillRect(x0, y - 14, span, 14);
+        ctx.beginPath(); ctx.moveTo(x0, y);
+        for (const point of pass.row) {
+          ctx.lineTo(x(clamp(point[POS], pair.start, pair.end)), y - point[key] * 13);
+        }
+        ctx.strokeStyle = colour; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.lineTo(x0 + span, y); ctx.fillStyle = colour + '55'; ctx.fill();
+      }
+      ctx.fillStyle = brake; ctx.fillText('B ' + Math.round(100 * f[BRK]) + '%', x0, roadHeight + 15);
+      ctx.fillStyle = gas; ctx.fillText('T ' + Math.round(100 * f[GAS]) + '%', x0 + 51, roadHeight + 15);
+      pedal(BRK, h - 26, brake); pedal(GAS, h - 8, gas);
+      ctx.fillStyle = '#a4acb5'; ctx.fillRect(x(pair.c.pos), h - 40, 1, 32);
+      ctx.fillStyle = colour; ctx.fillRect(x0 + span * fraction - 1, h - 42, 2, 36);
+    }
+
+    function drawPair() {
+      if (!canPlay) return;
+      const p = comparePasses(pair, fraction);
+      const fromApex = (p.pos - pair.c.pos) * R.lengthM;
+      const zoom = reduced ? 1 : 1 + .21 * Math.exp(-((fromApex / 28) ** 2));
+      paintView(early, p.a, pair.before, '#f2f5f7', null, zoom);
+      paintView(late, p.b, pair.after, yellow, racing && p.ghost, zoom);
+      $('earlySpeed').textContent = Math.round(p.a[V]);
+      $('lateSpeed').textContent = Math.round(p.b[V]);
+      const ms = Math.round(p.delta / 10) * 10;
+      $('localGap').textContent = (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) / 1000).toFixed(2) + ' s';
+      $('localGap').className = Math.abs(ms) < 50 ? '' : gain(ms);
+      $('sliceStatus').textContent = Math.abs(fromApex) < 1 ? 'Apex' :
+        Math.round(Math.abs(fromApex)) + (fromApex < 0 ? ' m to apex' : ' m past apex');
+      $('slice').value = Math.round(fraction * 1000);
+      $('slice').setAttribute('aria-valuetext', $('sliceStatus').textContent + ', later pass ' + $('localGap').textContent);
+    }
+
+    pauseComparison = () => {
+      if (animation) cancelAnimationFrame(animation);
+      animation = 0; stamp = null;
+      $('playSlice').textContent = fraction >= 1 ? 'Replay' : 'Play';
+    };
+    function advance(now) {
+      const dt = stamp === null ? 0 : clamp(now - stamp, 0, 100);
+      stamp = now;
+      const pass = pair.after;
+      const elapsed = passAt(pass.row, POS, pair.start + fraction * (pair.end - pair.start))[LT] - pass.t0 + dt;
+      if (elapsed >= pass.ms) {
+        fraction = loop ? 0 : 1;
+        if (!loop) { drawPair(); pauseComparison(); return; }
+      } else {
+        const pos = passAt(pass.row, LT, pass.t0 + elapsed)[POS];
+        fraction = clamp((pos - pair.start) / (pair.end - pair.start), 0, 1);
+      }
+      drawPair();
+      animation = requestAnimationFrame(advance);
+    }
+    function playPair() {
+      setPlaying(false); pauseComparison();
+      if (fraction >= 1) fraction = 0;
+      $('playSlice').textContent = 'Pause';
+      animation = requestAnimationFrame(advance);
+    }
+    function selectPair(next) {
+      pair = next;
+      copy = debriefCopy(summary, pair, lapTime);
+      $('headline').textContent = copy.headline;
+      $('paceBasis').textContent = copy.basis;
+      $('evidence').textContent = copy.evidence;
+      $('practice').textContent = copy.drill;
+      if (!canPlay) return;
+      $('segment').value = pair.history ? 'history' : pair.k;
+      $('earlyLabel').textContent = 'Earlier · L' + pad(pair.before.lap.n);
+      $('lateLabel').textContent = 'Later · L' + pad(pair.after.lap.n);
+      $('pairBasis').textContent = summary.blocks ?
+        'Each view shows the middle section time in its group of three clean ' + pair.label +
+        ' laps (' + pair.sourceLaps + '). A repeated change means all three later passes differed from the earlier median in the same direction.' :
+        'These are individual passes. Two laps can show a difference, but cannot establish a trend.';
+      fraction = reduced ? (pair.c.pos - pair.start) / (pair.end - pair.start) : 0;
+      drawPair();
+      if (!reduced && !document.hidden) playPair();
+    }
+
+    $('saveCard').addEventListener('click', () => {
+      const card = document.createElement('canvas');
+      card.width = 1600; card.height = 1000;
+      const fail = () => {
+        $('cardError').hidden = false;
+        $('cardError').textContent = 'The PNG could not be saved in this browser.';
+      };
+      $('cardError').hidden = true;
+      try {
+        paintSessionCard(card.getContext('2d'), R, summary, pair, copy);
+        card.toBlob(blob => {
+          if (!blob) { fail(); return; }
+          const link = document.createElement('a');
+          link.download = R.mode === 'real' ? 'PaceCoach-Session.png' : 'PaceCoach-Scripted-Demo.png';
+          link.href = URL.createObjectURL(blob);
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+        }, 'image/png');
+      } catch { fail(); }
+    });
+    $('fullReplay').addEventListener('click', () => {
+      pauseComparison();
+      $('play').focus({ preventScroll: true });
+      $('player').scrollIntoView({ block: 'start' });
+    });
+    if (canPlay) {
+      for (const p of summary.pairs) {
+        const option = document.createElement('option');
+        option.value = p.history ? 'history' : p.k;
+        option.textContent = p.c.name + ' · ' + (p.history ? 'Earlier ' + p.label : p.c.sev + ' ' + p.c.dir);
+        $('segment').append(option);
+      }
+      $('segment').addEventListener('change', () => {
+        pauseComparison();
+        const key = $('segment').value;
+        selectPair(summary.pairs.find(p => p.history ? key === 'history' : p.k === Number(key)));
+      });
+      $('playSlice').addEventListener('click', () => animation ? pauseComparison() : playPair());
+      $('slice').addEventListener('input', () => {
+        fraction = Number($('slice').value) / 1000; pauseComparison(); drawPair();
+      });
+      $('apexSlice').addEventListener('click', () => {
+        fraction = (pair.c.pos - pair.start) / (pair.end - pair.start); pauseComparison(); drawPair();
+      });
+      $('loopSlice').addEventListener('click', () => {
+        loop = !loop; $('loopSlice').setAttribute('aria-pressed', String(loop));
+        if (loop && !animation) playPair();
+      });
+      $('race').addEventListener('click', () => {
+        racing = !racing; $('race').setAttribute('aria-pressed', String(racing)); drawPair();
+      });
+      new ResizeObserver(drawPair).observe($('duel'));
+      if (window.IntersectionObserver) {
+        new IntersectionObserver(entries => { if (!entries[0].isIntersecting) pauseComparison(); }).observe($('duel'));
+      }
+    }
+    selectPair(pair);
   }
 
   function buildLadder() {
@@ -1074,7 +1642,8 @@ function readLapQuestions(data, random = Math.random) {
     if (pinned && (t > pinned.end || t < pinned.start)) pinned = null;
     const turn = pinned || lap.chapters.find((c) => t <= c.end) || lap.chapters[lap.chapters.length - 1];
     if (turn !== currentTurn) showTurn(turn);
-    drawScene(a, b, u); drawHud(a);
+    drawScene(a, b, u);
+    if (!R.telemetryOnly) drawHud(a);
     $('speed').textContent = Math.round(a[V]);
     $('delta').hidden = lap.valid && !R.refName;
     $('delta').textContent = !lap.valid ? 'Invalid lap' : a[D] === null ? '' : gap(a[D]) + ' s · ' + R.refName;
@@ -1094,12 +1663,14 @@ function readLapQuestions(data, random = Math.random) {
     $('play').querySelector('span').textContent = label;
   }
   function setPlaying(on) {
+    pauseComparison();
     playing = on; playLabel(); previousStamp = 0;
     cancelAnimationFrame(request);
     if (on) request = requestAnimationFrame(tick);
     else silence();
   }
   function seek(time, chapter = null, repeat = false) {
+    pauseComparison();
     previousStamp = 0;
     t = clamp(time, 0, END); pinned = chapter; looping = repeat;
     $('loop').setAttribute('aria-pressed', String(looping));
@@ -1316,9 +1887,11 @@ function readLapQuestions(data, random = Math.random) {
   $('turn').hidden = !corners.length;
   $('compare').hidden = !corners.length;
   $('compareRef').textContent = R.refName || 'No ghost';
-  $('source').textContent = R.mode === 'real'
+  $('source').textContent = R.telemetryOnly
+    ? 'Reconstructed from the session file on this device. The track and speeds use recorded telemetry. The file contains no recorded HUD or radio.'
+    : R.mode === 'real'
     ? 'PaceCoach ran again on your saved laps. The HUD and calls can differ from what you heard in the car. The files omit lock-ups, slides and track limits. Recorded invalid laps are excluded from the timing comparison.'
-    : 'This scripted driver practises the suggested change after every lap, even when the radio is quiet. PaceCoach generates the HUD and calls. The times illustrate how progress is measured. Human results will vary.';
+    : 'A scripted driver generated these laps. The HUD and calls come from PaceCoach. The changes describe this simulation and do not establish how much a person would improve.';
   $('guide').textContent = 'The overhead view reconstructs the track. Road width and kerbs are illustrative. ' + (R.refName
     ? 'Yellow is the driver. White is the ghost. The reference line turns red under braking and mint at high throttle. The dashed pedal traces and time gap always compare against the ' + R.refName.toLowerCase() + ' at the same point on track, even when the HUD changes its target.'
     : 'No valid reference was available, so this replay shows only the driver’s own data.');
@@ -1329,10 +1902,18 @@ function readLapQuestions(data, random = Math.random) {
     b.setAttribute('aria-label', b.title);
     b.addEventListener('click', () => cueTurn(currentLap, k)); $('turns').append(b);
   });
+  if (R.telemetryOnly) {
+    $('player').classList.toggle('telemetry', true);
+    for (const id of ['hud', 'sound', 'lapSummary']) $(id).hidden = true;
+    $('caption').parentElement.hidden = true;
+    $('hudLabel').textContent = 'Recorded telemetry';
+    $('version').hidden = !R.version;
+  }
   buildLadder(); buildIndependence(); audioLabel(); setupExercise();
   const first = laps[0];
   const preview = R.mode === 'sim' && corners.length ? atPosition(first, corners[0].pos)[T] - .9 : 0;
   seek(preview);
+  setupDebrief();
   new ResizeObserver(() => { render(); drawTrace(currentLap); }).observe($('player'));
 })();
 </script>

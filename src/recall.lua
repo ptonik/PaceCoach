@@ -19,6 +19,7 @@ end
 function Recall.arm(app, k)
   local c = app.track and app.track.corners[k]
   local lap = app.best
+  if (app.profile and app.profile.active) or (app.school and app.school.active) then return false end
   if app.recall or (app.pendingLap and app.pendingLap.lap.recall)
       or not c or app.settings.repeatCorner or not lap or not lap.valid then return false end
   local speed = speedAtExit(lap, c.endCell)

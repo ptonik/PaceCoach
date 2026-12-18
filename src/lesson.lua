@@ -5,6 +5,7 @@
 -- It also works out the session's numbers: ideal lap, consistency, skill
 -- scores and the training steps. Pure logic: no game API, standard Lua only.
 
+local Evidence = require('src/evidence')
 local Lesson = {}
 Lesson.__index = Lesson
 
@@ -51,13 +52,24 @@ local function median(values)
   return (sorted[count / 2] + sorted[count / 2 + 1]) / 2
 end
 
+-- Windows must not combine different benchmarks, drill finish points
+-- or recorded conditions into a synthetic baseline.
+local function sameGroup(a, b)
+  return a.reference == b.reference and (a.drill == true) == (b.drill == true)
+    and (a.detail and a.detail.context) == (b.detail and b.detail.context)
+end
+
 -- Typical loss in corner k over its last few passes, its main cause, that
 -- cause's latest value, and the typical loss as it stood at the corner exit.
 function Lesson:_score(k)
   local cfg = self.cfg
   local passes = self.corners[k].passes
   local losses, clean, exits, votes, latest = {}, {}, {}, {}, {}
-  for i = math.max(1, #passes - cfg.medianOf + 1), #passes do
+  local start = #passes
+  while start > math.max(1, #passes - cfg.medianOf + 1) and sameGroup(passes[start-1], passes[#passes]) do
+    start = start - 1
+  end
+  for i = math.max(1, start), #passes do
     local p = passes[i]
     local loss = p.lossMs
     if p.id == 'offTrack' and loss < cfg.offTrackMs then loss = cfg.offTrackMs end
@@ -135,6 +147,19 @@ function Lesson:choose()
       best = { k = pick, id = 'push', firstId = 'push', push = true, baseMs = 0, baseExitMs = 0, tries = 0, streak = 0 }
     end
   end
+  if best and not (best.recovery or best.push or best.steady) then
+    -- Freeze the original miss. Comparing the second successful pass
+    -- with the first would demand a new correction every time.
+    local passes = self.corners[best.k].passes
+    for i = #passes, 1, -1 do
+      local p = passes[i]
+      if not sameGroup(p, passes[#passes]) then break end
+      if p.id == best.firstId and p.detail and not p.detail.offTrack then
+        best.anchor = p
+        break
+      end
+    end
+  end
   self.focus = best
   return best
 end
@@ -166,7 +191,7 @@ function Lesson:record(k, res, detail)
   local prev = c.passes[#c.passes]
   local loss, exit = res.lossMs, res.exitMs or res.lossMs
   c.passes[#c.passes + 1] = {
-    reference = res.reference, drill = res.drill == true,
+    reference = res.reference, drill = res.drill == true, missingExit = res.exitMs == nil,
     id = res.id, lossMs = loss, exitMs = exit, value = res.value, detail = detail, good = res.good == true,
   }
   if #c.passes > cfg.keepPasses then table.remove(c.passes, 1) end
@@ -188,7 +213,7 @@ function Lesson:record(k, res, detail)
   local verdict = { k = k, nowMs = loss, kind = 'first' }
   if res.id == 'offTrack' then
     verdict.kind = 'offTrack'
-  elseif prev and prev.id ~= 'offTrack' and prev.reference == res.reference and prev.drill == (res.drill == true) then
+  elseif prev and prev.id ~= 'offTrack' and sameGroup(prev, c.passes[#c.passes]) then
     verdict.prevMs = prev.lossMs
     local change = loss - prev.lossMs
     verdict.kind = (change <= -cfg.betterMs and 'better') or (change >= cfg.betterMs and 'worse') or 'same'
@@ -197,7 +222,7 @@ function Lesson:record(k, res, detail)
   local f = self.focus
   if f and f.k == k and res.id == 'offTrack' then
     verdict.focus = true
-    f.tries, f.streak, f.judged = f.tries + 1, 0, false
+    f.tries, f.streak, f.judged, f.verifiedStreak = f.tries + 1, 0, false, 0
     if f.push then
       -- When an experiment fails, ask for a pair of clean runs before
       -- suggesting another push. There is no valid time to beat here.
@@ -243,11 +268,20 @@ function Lesson:record(k, res, detail)
     local exitGoal, fullGoal = self:thresholds(f)
     local good = f.recovery or (exit <= exitGoal and loss <= fullGoal)
     f.judged, f.lastGood = true, good
+    local attempt = c.passes[#c.passes]
+    -- Only live, measured passes have the necessary inputs. A no-input
+    -- timing-only client may run a timing exercise but cannot verify one.
+    if not f.recovery and (f.anchor or detail or (good and res.id == f.firstId)) then
+      local proof = Evidence.compare(f.anchor, attempt, f.firstId)
+      attempt.evidence, verdict.evidence = proof, proof
+      verdict.provisional = good and not proof.verified
+      if not f.anchor and not good and res.id == f.firstId then f.anchor = attempt end
+    end
     if good then
       verdict.kind = 'good'
       verdict.recovery = f.recovery
     else
-      f.streak = 0
+      f.streak, f.verifiedStreak = 0, 0
       if not NO_REMEDY[res.id] then f.id, f.value = res.id, res.value end   -- the cause may have moved on
     end
     if good then
@@ -273,7 +307,9 @@ function Lesson:settle(k, segMs, lossMs, clean)
   if not c then return nil end
   local cfg = self.cfg
   local p = c.passes[#c.passes]
-  if p and lossMs then p.lossMs = lossMs end
+  if p and lossMs then
+    p.lossMs, p.missingFinish = lossMs, not (segMs and segMs > 0)
+  end
   if clean and segMs and segMs > 0 and (not c.bestSegMs or segMs < c.bestSegMs) then
     c.bestSegMs = segMs
   end
@@ -283,7 +319,7 @@ function Lesson:settle(k, segMs, lossMs, clean)
   if not f.lastGood then return nil end
   local _, fullGoal = self:thresholds(f)
   if not clean or (fullGoal and lossMs > fullGoal) then
-    f.streak = 0                    -- fine at the exit, but the time went on the way out
+    f.streak, f.verifiedStreak = 0, 0  -- fine at the exit, but the time went on the way out
     if f.tries >= cfg.parkAfter then
       self.parked[k] = c.count + cfg.parkPasses
       self.focus = nil
@@ -293,7 +329,24 @@ function Lesson:settle(k, segMs, lossMs, clean)
   end
   -- Only a completed pass advances the streak. A reset between the exit and
   -- the end of the segment must not turn a single good try into a pair.
+  -- Confirmation requires two supported passes against the same
+  -- measured miss. Timing alone only earns another attempt at the marker.
+  if p and p.evidence then
+    -- settle may be given a revised time after the following straight.
+    local proof = Evidence.compare(f.anchor, p, f.firstId)
+    p.evidence = proof
+    f.verifiedStreak = proof.verified and (f.verifiedStreak or 0) + 1 or 0
+  end
   f.streak = f.streak + 1
+  if f.streak >= cfg.masterStreak and p and p.evidence and (f.verifiedStreak or 0) < cfg.masterStreak then
+    if f.verifiedStreak == 1 then
+      f.streak = 1  -- repeat this measured improvement
+    else
+      self.parked[k] = c.count + cfg.parkPasses
+      self.focus = nil
+      return { kind = 'parked', k = k, provisional = true, why = p.evidence.why, next = self:choose() }
+    end
+  end
   if f.streak < cfg.masterStreak then
     -- The next attempt confirms this one. Hold the successful marker
     -- instead of walking it another step towards the benchmark.
@@ -303,9 +356,10 @@ function Lesson:settle(k, segMs, lossMs, clean)
     return nil
   end
   local from = not f.recovery and f.baseMs or nil
-  self.fixed[#self.fixed + 1] = { k = k, id = f.firstId, fromMs = from, toMs = lossMs }
+  local verified = p and p.evidence and p.evidence.verified == true or false
+  self.fixed[#self.fixed + 1] = { k = k, id = f.firstId, fromMs = from, toMs = lossMs, verified = verified }
   self.focus = nil
-  return { kind = 'fixed', k = k, fromMs = from, toMs = lossMs, next = self:choose() }
+  return { kind = 'fixed', k = k, verified = verified, fromMs = from, toMs = lossMs, next = self:choose() }
 end
 
 -- Called at the end of every lap. Returns what to tell the driver:
@@ -347,7 +401,7 @@ function Lesson:steadiness(k)
   local lo, hi, used = math.huge, -math.huge, 0
   for i = math.max(1, #passes - cfg.steadyOf + 1), #passes do
     local d = passes[i].detail
-    if d and not d.offTrack and d.brakeDiffM then
+    if sameGroup(passes[i], passes[#passes]) and d and not d.offTrack and d.brakeDiffM then
       used = used + 1
       if d.brakeDiffM < lo then lo = d.brakeDiffM end
       if d.brakeDiffM > hi then hi = d.brakeDiffM end
@@ -386,6 +440,7 @@ function Lesson:ranking()
       local best, recent = nil, {}
       for i = #c.passes, 1, -1 do
         local p = c.passes[i]
+        if not sameGroup(p, last) then break end
         if p.id ~= 'offTrack' then
           if not best or p.lossMs < best then best = p.lossMs end
           if #recent < self.cfg.medianOf then recent[#recent + 1] = p.lossMs end

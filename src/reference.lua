@@ -59,7 +59,7 @@ end
 
 -- Legacy laps remain usable for timing and ghosts. Missing or unfamiliar
 -- assistance data must never turn them into evidence of unaided practice.
-local HELP = { guided = true, light = true, route = true, solo = true, memory = true, unknown = true }
+local HELP = { adaptive = true, guided = true, light = true, route = true, solo = true, memory = true, unknown = true }
 local QUALITY = { clean = true, invalid = true, traffic = true, skip = true }
 function Reference.lapFlags(lap)
   local help = HELP[lap.help] and lap.help or 'unknown'
@@ -79,6 +79,7 @@ function Reference.encodeLap(name, lap)
   if lap.help or lap.quality then
     out[#out + 1] = 'help=' .. help
     out[#out + 1] = 'quality=' .. quality
+    if lap.helpMap and lap.helpMap:match('^[GLRSM]+$') then out[#out+1] = 'helpMap=' .. lap.helpMap end
   end
   for _, ch in ipairs(ORDER) do
     local scale, src, vals = SCALE[ch], lap[ch], {}
@@ -119,6 +120,8 @@ function Reference.decode(text)
           lap.source = value
         elseif key == 'valid' then
           lap.wasValid = lap.wasValid ~= false and value == '1'
+        elseif key == 'helpMap' and #value <= 1000 and value:match('^[GLRSM]+$') then
+          lap.helpMap = value
         elseif key == 'help' then
           lap.help = lap.help and 'unknown' or value
         elseif key == 'quality' then

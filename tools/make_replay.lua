@@ -18,7 +18,7 @@ local realIo = io
 -- With lap files from a real session instead:
 --   luajit tools/make_replay.lua out.json --session <file.session.txt> [--combo <file.txt>]
 local target = arg and arg[1] or 'replay.json'
-local wantLaps = tonumber(arg and arg[2]) or 20
+local wantLaps = tonumber(arg and arg[2]) or 30
 local sessionFile, comboFile
 for i = 2, #(arg or {}) do
   if arg[i] == '--session' then sessionFile = arg[i + 1] end
@@ -214,6 +214,7 @@ runOpts.onFrame = function(a, st, s, lapIndex)
     -- The app checks this flag a quarter-second after the timing line.
     if real then
       st.car.isLastLapValid = real.valid[lapIndex - 1] ~= false
+      a.playbackMap = real.helpMap[lapIndex]
       a.playbackHelp = real.help[lapIndex] or real.help[#real.laps]
     end
     teacher = teacher or a.teacherLap
@@ -225,6 +226,7 @@ runOpts.afterDraw = function(a, st, s, lapIndex)
     -- draw so even the first update over the line uses the recorded help.
     local nextSample = real and real.samples[count + 1]
     if nextSample and nextSample.lapCount ~= s.lapCount then
+      a.playbackMap = real.helpMap[nextSample.lapCount + 1]
       a.playbackHelp = real.help[nextSample.lapCount + 1] or a.playbackHelp
     end
     clock = clock + s.dt

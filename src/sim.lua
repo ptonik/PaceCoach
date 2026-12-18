@@ -52,7 +52,7 @@ local UI_ESSENTIAL = {
 local UI_OPTIONAL = {
   'measureDWriteText', 'drawCircleFilled', 'pathClear', 'pathLineTo', 'pathStroke',
   'textColored', 'button', 'sameLine', 'checkbox', 'slider', 'separator',
-  'getCursor', 'offsetCursorY', 'availableSpaceX',
+  'getCursor', 'offsetCursorY', 'availableSpaceX', 'inputText',
 }
 
 -- Probes the API. Returns true once the car exists and the test has run.
@@ -209,6 +209,39 @@ function Sim.readSim(out)
   out.paused = has['sim.isPaused'] and sim.isPaused == true or false
   out.replay = has['sim.isReplayActive'] and sim.isReplayActive == true or false
   return out
+end
+
+-- Optional channels differ across CSP builds. Capture one snapshot per lap.
+-- Unknown channels remain nil, never a fake zero or an assumed dry session.
+function Sim.conditions(setup)
+  local car, sim = ac.getCar(0), ac.getSim()
+  local function value(obj, name)
+    local ok, x = field(obj, name)
+    if ok and type(x) == 'number' and x == x and math.abs(x) < 1e6 then return x end
+  end
+  local t = { fuel=value(car,'fuel'), grip=value(sim,'trackGrip'),
+    roadTemp=value(sim,'roadTemperature'), wet=value(sim,'rainWetness') }
+  local tyre = value(car,'compoundIndex') or value(car,'tyreCompoundIndex')
+  if tyre then t.compound = tostring(tyre) end
+  local tc, absMode = value(car,'tractionControlMode'), value(car,'absMode')
+  if tc and absMode then t.assists = 'TC' .. tc .. '-ABS' .. absMode end
+  if type(setup) == 'string' and setup:find('%S') then t.setup = setup:sub(1,32) end
+  local _, wheels = field(car,'wheels')
+  local function mean(name)
+    local sum = 0
+    for i = 0,3 do
+      local _,wheel = field(wheels,i)
+      local x = value(wheel,name)
+      if not x then return nil end
+      sum = sum + x
+    end
+    return sum / 4
+  end
+  t.tyreTemp, t.wear = mean('tyreCoreTemperature'), mean('tyreWear')
+  local function band(x, step) return x and tostring(math.floor(x / step)) or '?' end
+  t.key = table.concat({t.compound or '?',t.assists or '?',t.setup or '?',band(t.fuel,15),
+    band(t.roadTemp,10),band(t.wet,.1),band(t.grip,.05),band(t.tyreTemp,20),band(t.wear,.1)},'/')
+  return t
 end
 
 -- Which way is "left" in world coordinates? Measured from the front wheels:

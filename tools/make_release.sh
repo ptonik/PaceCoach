@@ -10,9 +10,22 @@ mkdir -p "$OUT/PaceCoach"
 cp manifest.ini icon.png PaceCoach.lua PaceCoach-main.lua README.md LICENSE "$OUT/PaceCoach/"
 cp -R src sounds "$OUT/PaceCoach/"
 mkdir -p "$OUT/PaceCoach/docs"
-cp docs/replay-preview.png docs/learn-preview.png docs/solo-preview.png "$OUT/PaceCoach/docs/"
+cp docs/academy-preview.png docs/driver-study.md "$OUT/PaceCoach/docs/"
+mkdir -p "$OUT/PaceCoach/tools"
+cp tools/driver-study.html "$OUT/PaceCoach/tools/"
 cp -R extras/PaceCheck "$OUT/PaceCheck"
-cp install/install.ps1 install/*.bat "$OUT/"
+cp install/install.ps1 install/review.ps1 install/*.bat "$OUT/"
+# Assemble the browser-only version. No Python or server needed to use it.
+python3 - "$OUT/Review PaceCoach.html" "$VERSION" <<'PYTHON'
+import base64, json, pathlib, sys
+tools = pathlib.Path('tools')
+shell = (tools / 'review.html').read_text(encoding='utf-8')
+reader = (tools / 'session_reader.js').read_text(encoding='utf-8')
+player = base64.b64encode((tools / 'replay.html').read_bytes()).decode('ascii')
+page = shell.replace('/*READER*/', reader).replace("/*PLAYER*/''", json.dumps(player))
+page = page.replace("/*VERSION*/''", json.dumps(sys.argv[2]))
+pathlib.Path(sys.argv[1]).write_text(page, encoding='utf-8')
+PYTHON
 printf '%s\r\n' \
   "PaceCoach $VERSION for Assetto Corsa (needs Content Manager and Custom Shaders Patch)" \
   "" \
@@ -30,6 +43,13 @@ printf '%s\r\n' \
   "  Start a session, move the mouse to the right edge of the screen, click PaceCoach." \
   "  If its window stays empty, open PaceCheck from the same bar and send a screenshot of it." \
   "  PaceCoach\\README.md explains everything else." \
+  "" \
+  "AFTER YOUR DRIVE" \
+  "  Double-click Review latest session.bat to open your newest saved session offline." \
+  "  Or open Review PaceCoach.html and drop a .session.txt from Documents\\Assetto Corsa\\PaceCoach." \
+  "  Add the matching .txt file at the same time for a saved teacher ghost." \
+  "  For the optional driver study, open PaceCoach\tools\driver-study.html." \
+  "  The batch launcher keeps one copy in %LOCALAPPDATA%\\PaceCoach\\Latest review.html." \
   > "$OUT/READ ME FIRST.txt"
 find "$OUT" -name '.DS_Store' -delete
 (cd dist && zip -qr -X "PaceCoach-$VERSION.zip" "PaceCoach-$VERSION")

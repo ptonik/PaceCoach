@@ -17,8 +17,12 @@ local Recall = require('src/recall')
 local Independence = require('src/independence')
 local Support = require('src/support')
 
+local Driver = require('src/profile_panel')
+local School = require('src/school_panel')
+local Ask = require('src/engineer_panel')
 local Panel = { tab = 'Coach' }
-local TABS = { 'Coach', 'Learn', 'Progress', 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
+local TABS = { 'Coach', 'Learn', 'Progress', 'Driver', 'School', 'Ask' }
+local MORE = { 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
 Panel.TABS = TABS
 local C = G.colors
 
@@ -491,6 +495,27 @@ local function coachTab(app, W)
   local brief = Practice.brief(app)
   board(app, W, brief)
   Independence.summary(app, W)
+  local activity = app.profile and app.profile.active and app.profile or app.school and app.school.active and app.school
+  if activity then
+    paragraph(activity:summary(), W - 26)
+  elseif (app.car.speedKmh or 0) <= 5 then
+    local last = app.laps[#app.laps]
+    if last then
+      local focus = app.fade and app.fade.worst
+      line(string.format('LAP %d    /    %s    /    %s',last.number,
+        Support.names[last.help] or 'Untimed', U.formatLap(last.timeMs)), C.white)
+      if last.quality ~= 'clean' then
+        paragraph('Excluded from pace comparisons. ' .. (REASONS[last.reason] or
+          (last.quality == 'traffic' and 'Traffic interrupted this lap.' or 'Help or timing changed on this lap.')), W - 26)
+      elseif focus then
+        paragraph(string.format('T%d still needs a clean repeat. Open Learn to see the last attempt.',focus), W - 26)
+      elseif last.help == 'solo' then
+        paragraph('You brought it home unaided. Progress compares your clean Solo runs.',W - 26)
+      end
+    elseif app.school then
+      paragraph(app.school:summary(), W - 26)
+    end
+  end
   local previous = app.lapNumber == 0 and Study.previous(app)
   if previous then
     line('Last session   /   ' .. previous.name .. '   ' .. previous.title, C.yellow)
@@ -746,6 +771,37 @@ local function teacherTab(app, W)
   end
 end
 
+-- Display what each turn has earned independently of session overrides.
+local function cornerBoard(app, W)
+  local fade = app.fade
+  if not fade or #fade.turns == 0 then return end
+  local x,y,w = area(W)
+  line('AUTO   /   CORNERS', C.cyan)
+  if not x then
+    for i in ipairs(fade.turns) do line('T' .. i .. '   ' .. fade:label(i)) end
+  else
+    x,y,w = area(W)
+    local columns = math.max(2,math.floor(w / 112))
+    local width = w / columns
+    for i,t in ipairs(fade.turns) do
+      local l = x + (i-1)%columns*width
+      local top = y + math.floor((i-1)/columns)*52
+      local label = fade:label(i)
+      local color = t.misses > 0 and C.yellow or label == 'Held solo' and C.green or C.cyan
+      G.rect(l,top,l+width-4,top+48,C.cardBg,4)
+      G.text('T'..i,12,l+9,top+5,C.dim)
+      for j=1,4 do
+        local r = l+width-15-(4-j)*10
+        G.rect(r-6,top+11,r+1,top+14,j <= t.level and color or C.faint,1)
+      end
+      G.text(label,14,l+9,top+23,color)
+    end
+    ui.offsetCursorY(math.ceil(#fade.turns/columns)*52+4)
+  end
+  paragraph('Two good passes earn a quieter corner. Held solo means you repeated it twice with no prompts at that turn.', W - 24)
+  gap()
+end
+
 local function progressTab(app, W)
   local s = app.support
   if not s then line(S.status.loading) return end
@@ -756,6 +812,11 @@ local function progressTab(app, W)
       if ui.button('Review T' .. s.split.k .. ' in Learn') then openLesson(app, s.split.k) end
     end
     gap()
+  end
+  cornerBoard(app, W)
+  if (app.profile and app.profile.active) or (app.school and app.school.active and app.school.active.solo) then
+    paragraph('Finish the current Solo exercise or cancel it in Driver or School to change modes.',W - 24)
+    return
   end
   line('COACHING   /   THIS SESSION', C.cyan)
   for i, choice in ipairs({ 'auto', 'guided', 'solo' }) do
@@ -769,7 +830,7 @@ local function progressTab(app, W)
   elseif app.recall then
     paragraph('Memory Lap takes priority. Your chosen mode resumes afterwards.', W - 24)
   else
-    paragraph('Changes start at the timing line. Auto fades after three clean laps on pace and restores one step after two misses.', W - 24)
+    paragraph('Changes start at the line. Auto checks pace and each turn. Laps with different levels of help are marked Adaptive.', W - 24)
   end
   if app.progressSaved == false or not app.progressPath then
     paragraph('Progress is available for this session only. Check data storage and the car and track IDs.', W - 24)
@@ -862,6 +923,18 @@ local function settingsTab(app, W)
   toggle(app, 'beginner', 'Beginner HUD (one thing at a time)')
   toggle(app, 'showTips', 'Show mistake tips')
   toggle(app, 'voice', 'Spoken corner callouts')
+  toggle(app, 'calmRadio', 'Quiet radio in Auto (technique calls at the focus turn)')
+  if app.helpButton and Sim.has['vec2'] then
+    ui.text('Ask for help at this turn. The lap leaves the Solo results.')
+    pcall(app.helpButton.control, app.helpButton, vec2(220, 0))
+  end
+  if Sim.has['ui.inputText'] and (app.car.speedKmh or 0) <= 5 then
+    ui.text('Setup name for comparisons (optional)')
+    local ok, label = pcall(ui.inputText, '##PaceCoachSetup', app.settings.setupLabel or '')
+    if ok and type(label) == 'string' then
+      app.settings.setupLabel = label:gsub('%c',''):sub(1,32)
+    end
+  end
   toggle(app, 'brakeSound', 'Sound at the brake cue')
   toggle(app, 'brakeBeep', 'Use a beep instead of the word "brake"')
   toggle(app, 'throttleSound', 'Say "throttle" when I am late back on the power')
@@ -884,6 +957,9 @@ local function settingsTab(app, W)
     pcall(app.repeatButton.control, app.repeatButton, vec2(220, 0))
   end
   toggle(app, 'ghostCar', 'Lead car to follow on the track')
+  if app.priorBest then
+    toggle(app, 'chaseSelf', 'Chase my best from before this session   ' .. U.formatLap(app.priorBest.timeMs))
+  end
   toggle(app, 'cones', 'Cones and my brake marker on the track')
   toggle(app, 'cornerStrip', 'Corner strip on the HUD (pedal shapes to follow)')
   toggle(app, 'sizeHint', 'Remind me that the HUD window can be dragged bigger')
@@ -991,10 +1067,18 @@ function Panel.draw(app)
   local win = ui.windowSize()
   local W = win.x
   if Sim.has['ui.button'] and Sim.has['ui.sameLine'] then
-    for i, name in ipairs(TABS) do
-      if i > 1 and not (i == 6 and W < 750) then ui.sameLine() end
-      if ui.button((Panel.tab == name) and ('[ ' .. name .. ' ]') or name) then Panel.tab = name end
+    local function row(items, primary)
+      for i,name in ipairs(items) do
+        if i > 1 and not (i == 5 and W < 510) then ui.sameLine() end
+        if ui.button(Panel.tab == name and ('[ ' .. name .. ' ]') or name) then
+          Panel.tab, Panel.more = name, not primary
+        end
+      end
     end
+    row(TABS, true)
+    ui.sameLine()
+    if ui.button(Panel.more and 'Less' or 'More') then Panel.more = not Panel.more end
+    if Panel.more then row(MORE, false) end
     if Sim.has['ui.separator'] then ui.separator() end
   else
     Panel.tab = 'Diagnostics'
@@ -1002,13 +1086,21 @@ function Panel.draw(app)
   local tab = Panel.tab
   if app.state == 'init' or app.state == 'incompatible' then tab = 'Diagnostics' end
   if app.support and app.support.mode == 'solo' and (app.car.speedKmh or 0) > 5
-      and (tab == 'Coach' or tab == 'Learn' or tab == 'Teacher' or tab == 'Track') then
+      and (tab == 'Coach' or tab == 'Learn' or tab == 'Teacher' or tab == 'Track' or tab == 'Driver' or tab == 'School' or tab == 'Ask') then
     line('SOLO   /   Debrief when parked', C.green)
     if ui.button('Coaching controls') then Panel.tab = 'Progress' end
     return
   end
   if tab == 'Progress' then
     progressTab(app, W)
+  elseif tab == 'Driver' then
+    Driver.draw(app,W)
+  elseif tab == 'School' then
+    School.draw(app,W)
+  elseif tab == 'Ask' then
+    Ask.draw(app,W,function(name,k)
+      if name == 'Learn' then openLesson(app,k) else Panel.tab = name end
+    end)
   elseif tab == 'Coach' then
     coachTab(app, W)
   elseif tab == 'Learn' then

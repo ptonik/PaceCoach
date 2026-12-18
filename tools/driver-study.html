@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PaceCoach · Driver study</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101317;--panel:#171d23;--line:#364048;--soft:#aebdc9;--yellow:#ffda4b;--green:#61e8b3}
+body{margin:0 auto;padding:32px 22px 54px;max-width:1070px;background:var(--bg);color:#f4f7fa;font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:26px}
+b.brand{font-size:23px;font-style:italic;letter-spacing:-.7px}
+.brand i{color:var(--yellow);letter-spacing:1px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.045em;line-height:1.08;margin-bottom:12px}
+h2{font-size:21px;letter-spacing:-.02em}
+.small,th,label,header span,.chip{font:600 11px/1.45 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.055em;text-transform:uppercase;color:var(--soft)}
+.chip{color:var(--green)}p{color:var(--soft);max-width:80ch}p+p{margin-top:8px}
+section,details{margin-top:18px;border:1px solid var(--line);padding:19px;border-radius:12px;background:var(--panel)}
+button,input,select{font-family:inherit;font-size:14px;line-height:1.25;min-height:43px;max-width:100%;border:1px solid #49555f;border-radius:7px;background:#232c34;color:inherit;padding:9px 13px}
+button,select,summary{cursor:pointer}button{font-weight:600}button:hover{border-color:var(--yellow)}
+button.primary{color:#141618;background:var(--yellow);border-color:var(--yellow)}
+:focus-visible{outline:3px solid #6fcaff;outline-offset:3px}
+input[type=file]{padding:6px;max-width:min(100%,300px)}
+label{display:flex;flex-direction:column;gap:6px}
+label input,label select{color:#eef4f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.tools{align-items:flex-end;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:17px 0}
+.grid input{background:#101418;padding:11px;width:100%;font-size:17px}
+#track,#out{color:var(--green);font-weight:600}
+#notice{color:var(--yellow);margin:12px 0}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}tbody tr[data-main]{color:var(--yellow);background:#292822;font-weight:650}
+details p{margin-top:12px}summary{font-weight:650}
+em{color:var(--yellow);font-style:normal}
+@media(max-width:600px){body{padding:18px 12px}section,details{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<body>
+<header><b class="brand"><i>///</i> PaceCoach</b><span>Driver study &nbsp; / &nbsp; Local only</span></header>
+<h1>What stays when the coach goes quiet?</h1>
+<p>Randomised pairs, equal practice and five unassisted check-ins. Use driver codes only. No account or network is needed. Export before closing this page.</p>
+<details open id="guide">
+<summary>Before you start</summary>
+<p>Freeze two comparable circuits A and B, one car, identical presets and a teacher reference. Use fresh driver data and a common orientation on a third circuit. Pair similar drivers by experience, then assign codes in that order. Generate once. Save the private CSV and conceal allocation until after baseline.</p>
+<p>Every check uses Solo with hints, line, ghost, delta and outside coaching off. Use one standard out-lap and the first five attempts. Keep rig, controls, assists, setup, tyres, fuel, weather and grip fixed. No substitutions for failures.</p>
+<p><em>Day 1</em> · Baseline on the home circuit. Reveal the group, then drive exactly 20 minutes in Auto or Solo. After five minutes off and a preset reset, do the Immediate check on the same circuit.</p>
+<p><em>24–48 hours</em> · Return on the home circuit before coaching or practice. Take five minutes off. Then test Transfer on the unseen circuit. On day 7 ± 1, check again at home. No extra practice on the study combinations.</p>
+<p>Use consenting adults in the simulator only. Stop at any time. The full protocol in docs/driver-study.md covers the schedule, analysis and data retention.</p>
+</details>
+<section>
+<h2>01 &nbsp; Allocation</h2>
+<div class="tools">
+<label>Drivers<select id="size"><option>20</option><option>22</option><option selected>24</option><option>26</option><option>28</option><option>30</option></select></label>
+<button class="primary" id="new">Draw pairs</button>
+<label>Resume from CSV<input id="file" type="file" accept=".csv,text/csv"></label>
+<button hidden id="save">Export study CSV</button>
+</div>
+<p role="status" id="notice">No study loaded. Changes stay in this tab until exported.</p>
+</section>
+<main id="work" hidden>
+<section>
+<div class="row"><h2>02 &nbsp; Enter a block</h2><span class="chip" id="coverage"></span></div>
+<div class="tools">
+<label>Driver<select id="driver"></select></label>
+<label>Check<select id="phase"></select></label>
+<label>Conditions<select id="control"><option>Pending</option><option>Matched</option><option>Mismatch</option></select></label>
+<button id="arm">Reveal group</button>
+</div>
+<p id="track" style="margin-top:15px"></p>
+<div class="grid" id="attempts"></div>
+<p id="help">Enter m:ss.sss or whole milliseconds. X marks an invalid attempt. Leave missing attempts blank. Mark Matched only after checking conditions, timing and no cues.</p>
+<div class="tools"><button class="primary" id="record">Save block</button><button id="clear">Discard edits</button><span id="out" role="status"></span></div>
+</section>
+<section>
+<div class="row"><h2>03 &nbsp; Paired results</h2><button id="paired">Export pairs CSV</button></div>
+<p>Positive values favour Auto. Return is the primary comparison. A dash means no eligible pairs. The counts for pace and clean finishes can differ.</p>
+<div class="scroll"><table><thead><tr><th>Check</th><th>Pace advantage</th><th>Pairs</th><th>Clean advantage</th><th>Pairs</th></tr></thead><tbody id="results"></tbody></table></div>
+<p id="missing" style="margin:12px 0"></p>
+<p>Pace compares percentage gains from baseline. Clean finishes compare changes in valid-attempt rate. Both use percentage points (pp). Transfer compares partners directly on the unseen circuit. Its pace value is a percentage of the Solo partner’s median.</p>
+<p>Each result is a median across matched pairs. Pace requires at least three clean attempts per five. Small samples and dropout limit conclusions. Review the two circuit orders separately before interpreting a trend.</p>
+</section>
+</main>
+<script>
+'use strict';
+const phases=['Baseline','Immediate','Return','Transfer','Week'];
+const header=['driver','pair','group','home','phase','track','control','lap1','lap2','lap3','lap4','lap5'];
+const pad=n=>String(n).padStart(2,'0');
+const coin=()=>crypto.getRandomValues(new Uint8Array(1))[0]&1;
+function allocate(n,toss=coin){
+  if(!Number.isInteger(n)||n<20||n>30||n%2)throw Error('Use an even group of 20 to 30 drivers.');
+  const rows=[],first=toss();
+  for(let p=0;p<n/2;p++){
+    const home=(first+p)%2?'A':'B',auto=toss();
+    for(let d=0;d<2;d++)for(const phase of phases){
+      const track=phase==='Transfer'?(home==='A'?'B':'A'):home;
+      rows.push({id:'D'+pad(p*2+d+1),pair:'P'+pad(p+1),group:d===auto?'Auto':'Solo',home,phase,track,control:'Pending',times:Array(5).fill(null)});
+    }
+  }
+  return rows;
+}
+function lap(raw){
+  const v=raw.trim().toUpperCase();
+  if(!v)return null;
+  if(v==='X')return 'X';
+  const m=/^(\d{1,3}):([0-5]\d)[.,](\d{3})$/.exec(v);
+  const ms=m?(Number(m[1])*60+Number(m[2]))*1000+Number(m[3]):/^\d{1,8}$/.test(v)?Number(v):NaN;
+  if(!Number.isInteger(ms)||ms<20000||ms>3600000)throw Error('Use m:ss.sss, whole milliseconds from 20000 to 3600000, X or blank.');
+  return ms;
+}
+function median(values){
+  if(!values.length)return null;
+  const a=values.slice().sort((x,y)=>x-y),mid=Math.floor(a.length/2);
+  return a.length%2?a[mid]:(a[mid-1]+a[mid])/2;
+}
+function block(row){
+  if(row.control!=='Matched'||row.times.includes(null))return null;
+  const clean=row.times.filter(Number.isFinite);
+  return {pace:clean.length>=3?median(clean):null,rate:clean.length*20};
+}
+function pairs(rows){
+  const out=[];
+  for(let i=0;i<rows.length;i+=10){
+    const first=rows[i].group==='Auto'?i:i+5,second=first===i?i+5:i;
+    const a=block(rows[first]),b=block(rows[second]);
+    for(let j=1;j<5;j++){
+      const c=block(rows[first+j]),d=block(rows[second+j]);
+      let pace=null,rate=null;
+      if(c&&d){
+        if(phases[j]==='Transfer'){
+          if(c.pace&&d.pace)pace=100*(d.pace-c.pace)/d.pace;
+          rate=c.rate-d.rate;
+        }else if(a&&b){
+          if(a.pace&&b.pace&&c.pace&&d.pace)pace=100*(d.pace/b.pace-c.pace/a.pace);
+          rate=(c.rate-a.rate)-(d.rate-b.rate);
+        }
+      }
+      out.push({pair:rows[i].pair,home:rows[i].home,phase:phases[j],pace,rate});
+    }
+  }
+  return out;
+}
+function csv(rows){
+  return [header,...rows.map(r=>[r.id,r.pair,r.group,r.home,r.phase,r.track,r.control,...r.times])].map(r=>r.join(',')).join('\r\n')+'\r\n';
+}
+// This file's schema is closed. No free text, formulas, or identifiers
+// outside D01..D30 can enter exports. Decode into a fresh roster first.
+function parse(text){
+  const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+  const sep=lines[0].includes(';')?';':',';
+  const fields=line=>line.split(sep).map(x=>x.trim().replace(/^"([^"]*)"$/,'$1'));
+  if(fields(lines.shift()).join(',')!==header.join(','))throw Error('Use an original study CSV with its header.');
+  const data=lines.map(fields),first=data[0]?.[3]==='A'?1:0;
+  let call=0;
+  const rows=allocate(data.length/5,()=>call++===0?first:data[(call-2)*10][2]==='Auto'?0:1);
+  rows.forEach((r,i)=>{
+    const f=data[i];
+    if(f.length!==12||f.slice(0,6).join(',')!==[r.id,r.pair,r.group,r.home,r.phase,r.track].join(',')||
+      !['Matched','Mismatch','Pending'].includes(f[6]))throw Error('Invalid allocation or order on CSV row '+(i+2)+'.');
+    r.control=f[6];r.times=f.slice(7).map(lap);
+  });
+  return rows;
+}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let rows=[],index=0,edit=false,dirty=false;
+for(const p of phases)$('phase').add(new Option(p,p));
+const inputs=Array.from({length:5},(_,i)=>{
+  const l=document.createElement('label'),input=document.createElement('input');
+  l.textContent='Attempt '+(i+1);input.placeholder='1:23.456';input.maxLength=12;
+  input.setAttribute('aria-describedby','help');l.append(input);$('attempts').append(l);return input;
+});
+function notice(msg){$('notice').textContent=msg;}
+function render(){
+  const stats=pairs(rows),total=rows.length/10;
+  $('results').replaceChildren();
+  for(const phase of phases.slice(1)){
+    const group=stats.filter(r=>r.phase===phase);
+    const pace=group.map(r=>r.pace).filter(Number.isFinite),rate=group.map(r=>r.rate).filter(Number.isFinite);
+    const fmt=(a,unit)=>a.length?(median(a)>0?'+':'')+median(a).toFixed(2)+unit:'—';
+    const tr=document.createElement('tr');
+    if(phase==='Return')tr.dataset.main='';
+    for(const value of [phase,fmt(pace,phase==='Transfer'?'%':' pp'),pace.length+' / '+total,fmt(rate,' pp'),rate.length+' / '+total]){
+      const cell=document.createElement('td');cell.textContent=value;tr.append(cell);
+    }
+    $('results').append(tr);
+  }
+  const done=rows.filter(block).length,bad=rows.filter(r=>r.control==='Mismatch').length;
+  $('coverage').textContent=done+' / '+rows.length+' matched blocks';
+  $('missing').textContent=bad+' mismatched blocks · '+(rows.length-done-bad)+' incomplete or pending · '+rows.filter(r=>block(r)?.pace===null).length+' with fewer than three clean times.';
+}
+function openRow(){
+  const r=rows[index];
+  $('driver').value=r.id;$('phase').value=r.phase;$('control').value=r.control;
+  inputs.forEach((input,i)=>input.value=r.times[i]??'');
+  $('track').textContent='Circuit '+r.track+'  /  '+r.phase+'  /  Solo timing';
+  $('arm').textContent='Reveal group';$('out').textContent='';edit=false;
+}
+function load(data){
+  rows=data;index=0;$('driver').replaceChildren();
+  for(const r of rows.filter(r=>r.phase==='Baseline'))$('driver').add(new Option(r.id,r.id));
+  $('guide').open=false;$('work').hidden=false;$('save').hidden=false;
+  openRow();render();
+}
+function allowReplace(){return !rows.length||confirm('Replace the study in this tab? Export it first to keep your data.');}
+$('new').onclick=()=>{if(allowReplace()){load(allocate(Number($('size').value)));dirty=true;notice('Save the allocation CSV now. Keep the original groups throughout the study.');}};
+$('file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+    if(file.size>100000)throw Error('Study file too large.');
+    const data=parse(await file.text());
+    if(!allowReplace())return;
+    load(data);dirty=false;notice('Study loaded. Export again after entering data.');
+  }catch(err){notice('Import failed. '+err.message);}
+};
+for(const el of [...inputs,$('control')])el.oninput=()=>{edit=true;$('out').textContent='Unsaved edits';};
+for(const el of [$('driver'),$('phase')])el.onchange=()=>{
+  if(edit&&!confirm('Discard edits to this block?')){
+    $('driver').value=rows[index].id;$('phase').value=rows[index].phase;return;
+  }
+  index=rows.findIndex(r=>r.id===$('driver').value&&r.phase===$('phase').value);openRow();
+};
+$('arm').onclick=()=>{$('arm').textContent=rows[index].id+' · '+rows[index].group+' practice';};
+$('clear').onclick=()=>{if(!edit||confirm('Discard these edits?'))openRow();};
+$('record').onclick=()=>{
+  try{
+    const times=inputs.map(el=>lap(el.value)),r=rows[index];
+    r.times=times;r.control=$('control').value;
+    dirty=true;edit=false;render();
+    const b=block(r);
+    $('out').textContent=b?'Saved in tab · '+b.rate+'% clean · '+(b.pace?(b.pace/1000).toFixed(3)+' s median':'no pace median'):'Saved in tab · excluded until matched and complete';
+    notice('Export the study CSV to keep your changes.');
+  }catch(err){$('out').textContent=err.message;}
+};
+function download(name,content){
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$('save').onclick=()=>{if(edit){notice('Save the current block first.');return;}download('PaceCoach-study.csv',csv(rows));dirty=false;notice('Check that the CSV downloaded before closing.');};
+$('paired').onclick=()=>{
+  if(edit){$('out').textContent='Save the current block first.';return;}
+  const values=pairs(rows).map(r=>[r.pair,r.home,r.phase,r.pace?.toFixed(4)??'',r.phase==='Transfer'?'percent':'pp',r.rate??'']);
+  download('PaceCoach-pairs.csv',[['pair','home','phase','pace_advantage','pace_unit','clean_advantage_pp'],...values].map(r=>r.join(',')).join('\r\n'));
+};
+window.addEventListener('beforeunload',event=>{if(dirty||edit){event.preventDefault();event.returnValue='';}});
+</script>
+</body>
+</html>

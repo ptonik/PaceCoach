@@ -153,7 +153,12 @@ function Story.run(opts)
       laps[lapsHeard] = app.laps[#app.laps].timeMs
       if opts.onLap then opts.onLap(app, state, lapsHeard, laps[lapsHeard], flaws) end
       local focus = app.lesson and app.lesson.focus
-      if focus and opts.learn ~= false then
+      -- No back channel from the hidden lesson planner. A scripted
+      -- practice response is allowed only after a guided, usable attempt.
+      local finished = app.laps[#app.laps]
+      local modeHere = focus and (finished.plan and finished.plan[focus.k] or finished.help)
+      if focus and opts.learn ~= false and finished.quality == 'clean'
+          and finished.help ~= 'solo' and finished.help ~= 'memory' and modeHere == 'guided' then
         local mode = (focus.id == 'push' and 'push') or (app.coachLabel == 'limit' and 'limit') or nil
         Story.improve(flaws, focus.k, base, mode)
         plan = Synth.plan(world, base, flaws)

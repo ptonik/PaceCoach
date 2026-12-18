@@ -360,6 +360,11 @@ function Fake.install(opts)
     end,
     text = function(str) count() text(str) end,
     textColored = function(str, color) count() text(str) need(isColor(color), 'text colour') end,
+    inputText = function(label,value)
+      count()
+      need(type(label) == 'string' and type(value) == 'string', 'input text')
+      return state.inputs and state.inputs[label] or value
+    end,
     button = function(label)
       need(type(label) == 'string' and label ~= '', 'button label')
       if state.click == label then

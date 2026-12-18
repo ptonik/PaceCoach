@@ -69,6 +69,9 @@ function Report.build(d)
   if d.licence then add('Licence: ' .. d.licence) end
   if d.stint then add(d.stint) end
   if d.support then independence(add, d.support) end
+  if d.profile then add('  Driver   ' .. d.profile) end
+  if d.check then add('  Check    ' .. d.check) end
+  if d.school then add('  School   ' .. d.school) end
 
   if d.focus then
     add()

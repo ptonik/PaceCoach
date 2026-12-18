@@ -188,7 +188,7 @@ test('an old CSP with every optional feature missing still works', function()
     'io.save', 'io.load', 'io.createDir',
     'ui.measureDWriteText', 'ui.drawCircleFilled', 'ui.pathClear', 'ui.pathLineTo', 'ui.pathStroke',
     'ui.textColored', 'ui.button', 'ui.sameLine', 'ui.checkbox', 'ui.slider', 'ui.separator',
-    'ui.getCursor', 'ui.offsetCursorY', 'ui.availableSpaceX',
+    'ui.getCursor', 'ui.offsetCursorY', 'ui.availableSpaceX', 'ui.inputText',
     'car.steer', 'car.gear', 'car.rpm', 'car.velocity', 'car.look', 'car.acceleration',
     'car.wheelsOutside', 'car.isInPitlane', 'car.isInPit', 'car.absInAction',
     'car.previousLapTimeMs', 'car.isLastLapValid', 'car.bestLapTimeMs', 'car.wheels',
@@ -361,6 +361,7 @@ end
 print('teacher sessions')
 test('an AI opponent in the same car becomes the teacher', function()
   local app, state = session({ store = teacherStore, others = { { model = 'test_car', ai = true } } })
+  app.settings.calmRadio = false  -- exercise the throttle cue even if T1 isn't the chosen focus
   local markers = package.loaded['src/markers']
   local t1 = world.corners[1]
   local readyAt
@@ -582,14 +583,26 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   noErrors(app, state)
   eq(#laps, 8)
   check(laps[8] < laps[1] - 1500, string.format('lap 1 %.2f s, lap 8 %.2f s', laps[1] / 1000, laps[8] / 1000))
-  check(#app.lesson.fixed >= 3, 'corners sorted: ' .. #app.lesson.fixed)
+  -- T1 improves, but braking was already under way at the first sample.
+  -- Only T7 and T2 have two supported changes by lap eight.
+  eq(#app.lesson.fixed, 2, 'only confirmed fixes count')
   local seen = {}
   for _, done in ipairs(app.lesson.fixed) do
+    check(done.verified, 'fixed without proof at T' .. done.k)
     check(not seen[done.k], 'the same corner is not "sorted" twice in a row')
     seen[done.k] = true
     check(done.toMs < done.fromMs * 0.5, 'T' .. done.k .. ' really improved')
   end
 
+  check(seen[7] and seen[2] and not seen[1], 'clipped T1 marker cannot earn a win')
+  local clipped
+  for _, pass in ipairs(app.lesson.corners[1].passes) do
+    if pass.detail.brakeClipped and pass.evidence then
+      clipped = true
+      check(not pass.evidence.verified, 'onset outside the timing slice')
+    end
+  end
+  check(clipped, 'expected a clipped brake trace')
   for _, text in ipairs({ 'TOO EARLY', 'EASE OFF', 'TURN IN', 'FULL THROTTLE', 'MOVE RIGHT', 'FOCUS',
       'vs teacher', 'Sorted. Well done.', 'That is it.', 'Brake about 25 m later.', 'Next lap, ',
       'Coaching against the teacher', 'Training steps', 'Where the time goes', 'Skills, against the teacher',
@@ -727,6 +740,7 @@ end)
 
 test('live coaching can be switched off, piece by piece', function()
   local app, state = session({ store = onlyLaps(lessonStore) })
+  app.settings.calmRadio = false  -- allow live prompts before the first focus is chosen
   local quietAfter
   run(app, state, driveAs(SLOW, { laps = 2.2 }), function(i, s)
     if s.lapCount >= 1 and not quietAfter then
@@ -915,8 +929,10 @@ test('corner repeat: the focus corner again and again without driving the lap', 
   check(app.lapNumber - lapsAtStart <= 1, 'without driving laps in between: ' .. (app.lapNumber - lapsAtStart))
   check(sawText(state, 'Try 2:'), 'attempts are numbered on the HUD')
   check(sawText(state, 'Corner repeat: T2'), 'and the start is announced')
-  check(#app.lesson.fixed >= 1 and app.lesson.fixed[1].k == 2, 'turn 2 gets sorted by repetition')
-  check(sawText(state, 'T2 sorted'), 'and the coach says so')
+  eq(#app.lesson.fixed, 0, 'a repeat cannot confirm the following straight')
+  check(not sawText(state, 'T2 sorted'), 'hold praise until a full segment is measured')
+  check(sawText(state, 'Repeat mode ends at the exit'), 'the coach explains how to verify the change')
+  check(sawBoard, 'the drill finishes without an unsupported win')
   check(sawGhost, 'the lead car was on the track')
   check(sawCones >= 3, 'cones were out: ' .. sawCones)
   check(sawText(state, 'target ') and sawText(state, 'apex '), 'the corner strip showed the target and the result')
@@ -954,9 +970,16 @@ test('one frame of traffic or a cut after the exit cannot earn a focus win', fun
     for i, s in ipairs(driveAs(QUICK, { laps = 0.48 })) do
       state.frame = i
       if app.segIdx == 2 and not focus then
-        app.lesson:record(2, { id = 'brakeEarly', lossMs = 900, value = 40 })
+        -- Stand in for a measured miss and one verified correction. The
+        -- final attempt still has to make it all the way down the straight.
+        local ref = app.coachPlan.exitTargets[2]
+        local conditions = app.recorder.lap.conditions
+        app.lesson:record(2, { id = 'brakeEarly', lossMs = 900, exitMs = 800,
+          value = 40, reference = app.referenceNumber }, { brakeDiffM = 40,
+          approachKmh = ref.approachKmh, exitKmh = ref.exitKmh - 4,
+          context = conditions and conditions.key })
         focus = app.lesson:choose()
-        focus.streak = 1
+        focus.streak, focus.verifiedStreak = 1, 1
       end
       local now = not injected and app.cornerResults[2] ~= nil
       if now then

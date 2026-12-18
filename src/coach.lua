@@ -1,9 +1,8 @@
 -- Compares one pass through a corner with the benchmark and picks the single
 -- most useful thing to say about it. Pure logic: no game API, standard Lua.
 --
--- Causes are checked in the order they happen in a corner, because an early
--- mistake causes the later ones: a braking error comes before a slow apex,
--- which comes before a late throttle.
+-- A chronological chain gives the driver a hypothesis to test. Prefer a
+-- downstream issue when the earlier difference never cost time at the exit.
 
 local Coach = {}
 
@@ -37,7 +36,23 @@ function Coach.judge(ref, got, extra, cfg)
   local brakeDiff                                              -- positive: braked earlier
   if ref.brakeRelM and got.brakeRelM then brakeDiff = ref.brakeRelM - got.brakeRelM end
 
-  if not ref.brakeRelM and got.brakeRelM and got.peakBrake > 0.3 then
+  -- A driver can brake earlier AND arrive ahead at the exit. If the loss
+  -- appears only on the straight, diagnose the launch rather than moving
+  -- the brake marker based on a correlation.
+  local apexHeld = got.apexMs and ref.apexMs and got.apexMs - ref.apexMs < cfg.minLossMs
+    and minDiff > -cfg.minSlowKmh
+  local exitHeld = extra.lossMs and got.timeMs - ref.timeMs < cfg.minLossMs
+  if (apexHeld or exitHeld) and ref.exitKmh - got.exitKmh >= cfg.exitSlowKmh then
+    if got.lifts > ref.lifts then
+      res.id = 'gasLift'
+    elseif ref.throttleRelM and got.throttleRelM and got.throttleRelM - ref.throttleRelM >= cfg.throttleLateM then
+      res.id, res.value = 'throttleLate', got.throttleRelM - ref.throttleRelM
+    elseif got.coastM - ref.coastM >= cfg.coastM then
+      res.id, res.value = 'coast', got.coastM - ref.coastM
+    else
+      res.id, res.value = 'exitSlow', ref.exitKmh - got.exitKmh
+    end
+  elseif not ref.brakeRelM and got.brakeRelM and got.peakBrake > 0.3 then
     res.id = 'noBrake'
   elseif brakeDiff and brakeDiff <= -cfg.brakeLateM and minDiff <= -cfg.minSlowKmh then
     res.id, res.value = 'brakeLate', -brakeDiff
@@ -82,13 +97,25 @@ end
 function Coach.detail(ref, got, extra)
   extra = extra or {}
   local d = {
-    lossMs = got.timeMs - ref.timeMs,
+    measured = true, context = extra.context,
+    approachKmh = got.approachKmh, entryKmh = got.entryKmh, turnInKmh = got.turnInKmh,
+    exitKmh = got.exitKmh, brakeKmh = got.brakeKmh, minKmh = got.minKmh,
+    brakeRelM = got.brakeRelM, brakeEndRelM = got.brakeEndRelM, brakeClipped = got.brakeClipped, refBrakeClipped = ref.brakeClipped,
+    brakeDurationMs = got.brakeDurationMs,
+    throttleRelM = got.throttleRelM, fullRelM = got.fullRelM, peakBrake = got.peakBrake,
+    lifts = got.lifts, coastM = got.coastM, minRelM = got.minRelM,
+    lossMs = extra.lossMs or got.timeMs - ref.timeMs,
+    exitMs = got.timeMs - ref.timeMs,
     braking = ref.brakeRelM ~= nil,
     minDiffKmh = got.minKmh - ref.minKmh,
     exitDiffKmh = ref.exitKmh - got.exitKmh,
     wideM = extra.wideM,
     offTrack = extra.offTrack == true,
   }
+  if not extra.gamepad then d.steerReversals, d.peakSteer = got.steerReversals, got.peakSteer end
+  if ref.turnInMs and got.turnInMs then d.turnInLossMs = got.turnInMs - ref.turnInMs end
+  if ref.apexMs and got.apexMs then d.apexLossMs = got.apexMs - ref.apexMs end
+  if ref.approachKmh and got.approachKmh then d.approachDiffKmh = got.approachKmh - ref.approachKmh end
   if ref.brakeRelM and got.brakeRelM then d.brakeDiffM = ref.brakeRelM - got.brakeRelM end
   if ref.throttleRelM and got.throttleRelM then d.throttleDiffM = got.throttleRelM - ref.throttleRelM end
   if ref.brakeEndRelM and got.brakeEndRelM then d.releaseDiffM = ref.brakeEndRelM - got.brakeEndRelM end

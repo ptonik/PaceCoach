@@ -32,6 +32,8 @@ function P.evidence(res, mph)
     first = L.minimum .. speed(d.minDiffKmh, mph)
   elseif d.throttleDiffM and (res.id == 'throttleLate' or res.id == 'gasLift' or not d.brakeDiffM) then
     first = L.power .. distance(-d.throttleDiffM)
+  elseif d.brakeClipped then
+    first = 'Brake already on at split start'
   elseif d.brakeDiffM then
     first = L.brake .. distance(d.brakeDiffM)
   elseif d.minDiffKmh then

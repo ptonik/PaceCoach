@@ -10,7 +10,7 @@ Support.__index = Support
 local levels = { 'guided', 'light', 'route', 'solo' }
 local index = { guided = 1, light = 2, route = 3, solo = 4 }
 local quality = { clean = true, invalid = true, traffic = true, skip = true }
-Support.names = { guided = 'Guided', light = 'Light', route = 'Route', solo = 'Solo', memory = 'Memory' }
+Support.names = { adaptive = 'Adaptive', guided = 'Guided', light = 'Light', route = 'Route', solo = 'Solo', memory = 'Memory' }
 
 local function window(t, offset)
   local a, b, c = t[offset + 1], t[offset + 2], t[offset + 3]
@@ -49,7 +49,7 @@ local function pace(rows)
   local times, best = {}, nil
   for i = #rows, 1, -1 do
     local r = rows[i]
-    if index[r.help] and r.quality == 'clean' then
+    if (index[r.help] or r.help == 'adaptive') and r.quality == 'clean' then
       times[#times+1] = r.timeMs
       if #times >= 3 then
         local median = window(times, #times - 3)
@@ -124,6 +124,9 @@ function Support:finish(lap, segs)
   local target = pace(self.rows)
   local ms = lap.timeMs
   if type(ms) ~= 'number' or not (ms >= 0 and ms <= 86400000) then ms, lap.quality = 0, 'skip' end
+  -- Keep partially assisted laps out of both clean comparison groups.
+  local phase = lap.help
+  if lap.requested or (lap.varied and lap.adaptive) then lap.help = 'adaptive' end
   local row = { help = lap.help, quality = lap.quality, timeMs = U.round(ms) }
   if row.quality == 'clean' and (row.help == 'solo' or row.help == 'guided') then
     row.splits = Split.capture(lap, segs)
@@ -133,11 +136,21 @@ function Support:finish(lap, segs)
   self.stats = Support.statsFor(self.rows)
   self.split = Split.review(self.rows, segs)
   if self.mode == self.next then plan(self) end
-  if not lap.adaptive or self.choice ~= 'auto' or row.help ~= self.earned then return end
+  if not lap.adaptive or self.choice ~= 'auto' or phase ~= self.earned then return end
   if row.quality == 'traffic' or row.quality == 'skip' then return end
   local valid, level = row.quality == 'clean', index[self.earned]
   local quick = valid and (not target or row.timeMs <= target * (1 + cfg.margin))
-  local slow = not valid or (target and row.timeMs > target * (1 + cfg.recover))
+  local slow = not valid or lap.needsHelp or (target and row.timeMs > target * (1 + cfg.recover))
+  if level < #levels and lap.skillsReady == false then
+    self.good = quick and math.min(cfg.advance-1,self.good+1) or 0
+    self.misses = slow and level > 1 and self.misses + 1 or 0
+    if self.misses >= cfg.restore then
+      self.misses, self.earned = 0,levels[level-1]
+    end
+    plan(self,lap.reviewTurn and string.format('Hold the pace. T%d still needs two clean passes on target.', lap.reviewTurn)
+      or 'Complete the corner checks before fading more cues.')
+    return
+  end
   self.good = quick and level < #levels and self.good + 1 or 0
   self.misses = slow and level > 1 and self.misses + 1 or 0
   local step = self.good >= cfg.advance and 1 or self.misses >= cfg.restore and -1 or 0

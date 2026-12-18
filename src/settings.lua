@@ -6,6 +6,8 @@ local Sim = require('src/sim')
 local Settings = {}
 
 Settings.defaults = {
+  setupLabel = '',       -- optional driver-supplied setup name for matched tests
+  calmRadio = true,      -- keep the radio clear outside the focus turn
   beginner = true,      -- one piece of information at a time
   gamepad = false,      -- loosens steering-based checks
   voice = true,         -- spoken corner callouts
@@ -28,6 +30,7 @@ Settings.defaults = {
   praise = true,        -- say so when a corner goes well
   paceBar = true,       -- speed against the benchmark, right now
   repeatCorner = false, -- put the car back before the focus corner after every attempt
+  chaseSelf = false,   -- freeze the personal best loaded at session start
   ghostCar = true,      -- a lead car to follow, a moment ahead of you
   cones = true,
   sizeHint = true,      -- remind me at the start that the HUD window can be made bigger

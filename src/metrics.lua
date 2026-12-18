@@ -188,6 +188,18 @@ function Metrics.measure(sl, track, c, seg, cfg)
   end
   m.peakSteer, m.steerReversals = peak, reversals
 
+  -- Fixed point timestamps let us tell when the deficit appeared. The
+  -- minimum-speed sample and brake onset can move between passes.
+  if sl.t and sl.t[1] and sl.t[sJ] and sl.t[aJ] then
+    m.turnInMs = sl.t[sJ] - sl.t[1]
+    m.apexMs = sl.t[aJ] - sl.t[1]
+  end
+  -- Speed as we arrive, before comparing changes of brake marker.
+  m.approachKmh, m.turnInKmh = sl.v[1], sl.v[sJ]
+  m.brakeClipped = m.brakeStartJ == 1
+  if m.brakeStartJ and not m.brakeClipped and sl.t then
+    m.brakeDurationMs = sl.t[m.brakeEndJ] - sl.t[m.brakeStartJ]
+  end
   m.entryKmh = sl.v[m.brakeStartJ or sJ]
   m.exitKmh = sl.v[math.min(L, eJ + math.floor(cfg.exitPadM / cellM))]
   return m
