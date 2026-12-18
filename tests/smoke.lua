@@ -594,9 +594,13 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   local played = {}
   for _, p in ipairs(state.plays) do played[p.clip] = (played[p.clip] or 0) + 1 end
   for _, clip in ipairs({ 'too_early', 'ease_off', 'turn_in', 'full_throttle', 'fixed', 'thats_it',
-      'tip_brake_later', 'tip_more_speed', 'best_lap' }) do
+      'tip_throttle_earlier', 'tip_more_speed', 'best_lap' }) do
     check(played[clip], 'never spoken: ' .. clip)
   end
+  -- This learner has already hit the T1 target by the next approach.
+  -- Pushing the marker later again would contradict the repeat instruction.
+  check(sawText(state, S.practice.repeatBrake), 'a second pass should confirm the braking point')
+  check(not played.tip_brake_later, 'do not move a successful brake point')
   -- The co-driver must never stutter: no two "brake" calls within a second.
   local lastBrake
   for _, p in ipairs(state.plays) do
@@ -616,6 +620,15 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   eq(history[1].laps, #app.laps)
   near(history[1].best, app.best.timeMs, 1)
   check(history[1].bench and history[1].braking, 'benchmark time and skills are kept')
+end)
+
+test('a learner still braking early hears the instruction on the next approach', function()
+  local app, state = Story.run({ world = world, laps = 4, learn = false, windows = false,
+    flaws = { [1] = { brake = 0.6 } } })
+  noErrors(app, state)
+  eq(app.lesson.focus.id, 'brakeEarly')
+  eq(app.lesson.focus.streak, 0)
+  check(table.concat(clips(state), ' '):find('tip_brake_later', 1, true), 'the brake instruction is still needed')
 end)
 
 test('past the teacher: the learner keeps finding time against the limit lap', function()
@@ -925,6 +938,76 @@ test('corner repeat says so where the game does not allow it, and has a button',
 end)
 
 print('racing')
+test('one frame of traffic or a cut after the exit cannot earn a focus win', function()
+  for _, incident in ipairs({ 'traffic', 'cut', 'clean' }) do
+    local app, state = session({ store = Story.storeWithTeacher(world), others = { { model = 'other' } } })
+    local injected, focus = false, nil
+    for i, s in ipairs(driveAs(QUICK, { laps = 0.48 })) do
+      state.frame = i
+      if app.segIdx == 2 and not focus then
+        app.lesson:record(2, { id = 'brakeEarly', lossMs = 900, value = 40 })
+        focus = app.lesson:choose()
+        focus.streak = 1
+      end
+      local now = not injected and app.cornerResults[2] ~= nil
+      if now then
+        injected = true
+        eq(app.lesson.corners[2].count, 1, 'no early credit')
+      end
+      Fake.drive(s, now and incident == 'cut' and { wheelsOutside = 4 } or nil)
+      Fake.driveOther(1, s, { offLeftM = now and incident == 'traffic' and 2.6 or 100 })
+      script.update(s.dt)
+      if injected and app.segIdx ~= 2 then break end
+    end
+    noErrors(app, state)
+    check(injected and app.segIdx == 3, 'crossed the stretch after T2')
+    local result, corner = app.cornerResults[2], app.lesson.corners[2]
+    eq(#app.lesson.fixed, incident == 'clean' and 1 or 0)
+    if incident == 'traffic' then
+      check(result.traffic and not result.good)
+      eq(corner.count, 1, 'traffic excluded')
+      eq(focus.streak, 1, 'traffic is neutral')
+      eq(focus.tries, 0)
+    elseif incident == 'cut' then
+      eq(result.id, 'offTrack')
+      check(result.detail.offTrack and not result.good)
+      eq(focus.streak, 0)
+      eq(focus.id, 'offTrack')
+    end
+    if incident ~= 'clean' then
+      eq(corner.bestSegMs, nil)
+      for _, played in ipairs(state.plays) do
+        check(played.clip ~= 'fixed' and played.clip ~= 'better' and played.clip ~= 'thats_it',
+          'no praise for ' .. incident)
+      end
+    end
+  end
+end)
+
+test('a missing exit split cannot overwrite an earlier pass', function()
+  local app, state = session({ store = Story.storeWithTeacher(world) })
+  local old, start, lostCell
+  for i, s in ipairs(driveAs(SLOW, { laps = 1.48 })) do
+    state.frame = i
+    Fake.drive(s)
+    if s.lapCount == 1 and app.segIdx == 2 and not old and s.pos * world.lengthM > world.corners[2].apexM then
+      old = app.lesson.corners[2].passes[1].lossMs
+      start = app.segs[2].from
+      lostCell, app.recorder.lap.t[start] = app.recorder.lap.t[start], nil
+    end
+    script.update(s.dt)
+    if lostCell and app.exitJudged then
+      -- Restore it before settlement. An old cached verdict must not be used.
+      app.recorder.lap.t[start], lostCell = lostCell - 500, nil
+    end
+    if old and app.segIdx ~= 2 then break end
+  end
+  noErrors(app, state)
+  check(old and not lostCell and app.segIdx == 3)
+  eq(app.lesson.corners[2].count, 1)
+  eq(app.lesson.corners[2].passes[1].lossMs, old)
+end)
+
 test('the spotter calls a car alongside, and the coach stays out of a fight', function()
   local app, state = session({ store = Story.storeWithTeacher(world), others = { { model = 'another_car' } } })
   local c2 = world.corners[2]

@@ -1,78 +1,41 @@
 # PaceCoach
 
-A co-driver and live driving coach for Assetto Corsa. It is made for people who
-are new to sim racing and do not know the tracks yet.
+**Learn the track. Pick one corner. Get it right twice.**
 
-**From the first second, with nothing to set up:**
+PaceCoach is a co-driver for **Assetto Corsa on PC**. It calls the next turn,
+adapts the brake cue to your speed and picks one change to try on the next lap.
+Start solo or put an AI driver in the same car and learn from their fastest
+clean lap.
 
-- **Calls every corner** before you get there, on screen and by voice:
-  "tight right", "hairpin left", "fast left, then right".
-- **Tells you when to brake.** The cue adapts to your speed: arrive slower and
-  it comes later.
-- **Shows a track map** with numbered corners, coloured by how sharp they are.
-- **Explains your mistakes** in plain language: locked brakes, wheelspin,
-  understeer, running off the track, coasting, and more.
-- **Records your laps** and keeps your best one.
+[Install](#install) · [First drive](#first-run-checklist) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
 
-**Once it has a teacher lap** (see "Getting a teacher" below):
+![PaceCoach demo, lap five. The driver turns into the first hairpin. The pit board asks for a repeat at the same marker.](docs/replay-preview.png)
 
-- **Coaches you through the corner while you drive it.** It compares you with
-  the teacher at the same spot on the track, many times a second, and speaks
-  up while there is still time to act: "brake harder", "ease off the brake",
-  "too early", "turn in", "wait", "full throttle", "move left".
-- **Gives you one thing to fix at a time.** After a lap or two it picks the
-  corner that costs you most, says what to change ("Brake about 15 m later"),
-  reminds you as you arrive there, and tells you how the attempt went. When
-  the corner is sorted it moves on to the next one.
-- **Real targets for every corner**: which gear and how slow, shown on the
-  card before you arrive, and a speed bar against the teacher at all times.
-- **A driving line on the track**, red where the teacher brakes and green
-  where it is on full throttle.
-- **Does not stop when you beat the teacher.** From then on it coaches you
-  against the **limit lap**: the fastest lap along your own line that the
-  car's grip, as seen so far, allows. When no time is being lost any more it
-  sends you looking for more grip, one corner at a time, and the limit moves
-  up when you find it.
-- **Coaches to your stage.** A beginner hears about staying on the track,
-  brake points and the line, one cue per corner. Corner speed, throttle
-  timing, smooth hands and consistency come next; trail braking and hunting
-  for grip only once those are in place.
-- **Watches your hands** (with a wheel): too many steering corrections in a
-  corner, or more lock than the corner needs, are named as causes.
-- **Can be measured against someone quick.** If a fast lap for your car and
-  track has been shared in this repository, the app downloads it and uses it
-  as the benchmark and as part of the limit lap.
-- **Does what a coach in the passenger seat does without talking.** It
-  sends you back to try the same corner again without driving the lap, puts
-  a lead car on the track for you to follow, sets out cones and a brake
-  marker that moves as you improve, and shows the corner ahead on the HUD as
-  brake and throttle shapes to trace with your feet.
-- **Teaches racing, not only lapping.** A spotter calls cars alongside
-  ("car left", "clear") and the coach keeps quiet while you are in traffic.
-  A stint coach counts laps in a row close to your best. A licence ladder
-  from "track ready" to "endurance ready" asks for pace and for repeating it
-  without a mistake.
-- **Keeps score of your progress**: a pace level from Rookie to On the limit,
-  skill scores for braking points, corner speed, exits, line and consistency,
-  five training steps to tick off, your ideal lap, and a line per session so
-  you can see the trend over days.
+*The overhead view reconstructs a simulated lap. The HUD and pit board show
+the app's own output at turn-in and after the lap. Fonts can differ in game.*
 
-**And it keeps itself up to date**: it fetches new versions from this
-repository by itself.
+## Try one corner
 
-![A frame of the replay](docs/replay-preview.png)
+1. **Listen on the way in.** The first lap is for learning the route. An
+   estimate gives you a line and braking points before you have a reference.
+2. **Check the exit.** Open **PaceCoach Panel → Coach** in the pits. Pick up
+   the next exercise, see the two timing splits and compare the last pass
+   with the reference. If you gained at turn-in and lost it on the straight,
+   the corner still needs work.
+3. **Repeat the good one.** Hit the target and the orange brake board stays
+   put for the next try. Two qualifying passes in a row finish the exercise.
+   In solo practice, **Repeat this corner** lets you skip the rest of the lap.
 
-*A frame from a replay of a simulated session. The overlay on the right is
-what the app drew; the track view is a stand-in for the game.
-`tools/make_replay.sh` builds the page.*
+In the demo, the driver starts **1.47 s** behind through the first hairpin.
+That gap falls to **0.45 s** on lap five and **0.10 s** on lap six. Loop T1
+and switch laps to see where the pedals change.
 
-> **Status (0.9.1): early release.** The logic is covered by automated tests,
-> and the whole app runs against a stand-in for the game. In that simulation
-> a learner who starts 3.7 s off the teacher beats it on lap 12 and is within
-> 0.3% of what the simulated car can really do after 45 laps. That shows the
-> coaching logic holds together; it says nothing yet about a human driver.
-> The app has had very little time in the real game. Expect rough edges, and
-> please report them with the Diagnostics screenshot described below.
+> **Early release · 0.10.0**
+>
+> The numbers above come from a simulated driver programmed to follow the
+> coach. Human learning outcomes and in-game compatibility still need testing.
+> If something looks wrong, include the Diagnostics screen and your
+> [session report](#the-session-report).
 
 ## What you need
 
@@ -128,8 +91,9 @@ without looking away from the road.
 | After your first complete lap | Live coaching, feedback after every corner, a focus corner, the lead car. A lap with an off in it is enough to start; a clean lap (no more than two wheels off) also counts as your best |
 | With an AI car of the same model in the session | A teacher lap: real targets, the pace level, the licence ladder |
 
-The HUD has a dim line saying which of these it is working from, and Panel →
-Coach lists the steps with the ones you have ticked.
+The label above the turn tells you which reference is active. **Panel →
+Coach** shows your next exercise and session stats. A practice lap with a
+trip off the track can get coaching started, but it never becomes a best lap.
 
 ## Updates
 
@@ -189,6 +153,7 @@ Pick an original Kunos track and a slow car.
    live values (speed, throttle, brake, position) should change as you drive.
 2. **Panel → Track.** The map should look like the track. Check that the
    number of corners and their directions match what you see from the car.
+   A yellow label marks the active turn. The chequered stripe marks the timing line.
 3. **Drive a calm lap.** Before each corner you should see the card and hear
    the direction, then "brake".
 4. **Lock the brakes once and put four wheels off once.** A tip should appear
@@ -206,8 +171,8 @@ Pick an original Kunos track and a slow car.
    speed bar should appear under it.
 8. Drive two laps. You should hear "turn in" at the main corners, and a live
    cue such as "ease off the brake" when you are well off the teacher's
-   pace. After each corner a line of feedback should appear, and a coloured
-   line should lie on the track ahead of you.
+   pace. Expect a coloured line on track and feedback on the clearer
+   stretches between corners.
 9. At the end of a lap the note should name your biggest loss and a focus
    corner. **Panel → Coach** should show the same focus, your skill scores
    and the training steps.
@@ -246,15 +211,14 @@ Diagnostics**, and the last lines of
 - **After a mistake** (a slide, a lock-up, four wheels off) it keeps quiet
   until you have the car back, then calls the corner ahead again.
 - **Second line**: with a teacher, the gear and the slowest speed to aim for.
-- **Bar**: fills up as you approach the brake point. When the card turns red
-  and says **BRAKE**, brake. If you are already braking it does not nag.
-- **FOCUS strip** under the card: the one instruction for this corner, while
-  it is the corner you are working on.
-- **Speed bar** ("vs teacher"): your speed against the teacher's at this
-  exact point. Green to the right means faster, red to the left slower.
-- **Card below**: one thing at a time. After a mistake, what happened and
-  why. Just past each corner's exit, the time lost there and the main cause.
-  At the end of a lap, your biggest loss and what to work on next.
+- **Countdown** fills over the last 200 m. Check whether it says **brake**
+  or **lift**. The countdown clears once you have started the action.
+- **FOCUS** is the change to make on this approach. Each filled dot is a
+  successful attempt. When a driving cue takes over, it gets the whole card.
+- **Speed bar** compares your speed with the reference at the same spot.
+  Right is faster, left is slower. The time split tells you whether it paid off.
+- **Feedback** waits for room. A turn instruction takes priority over past
+  results. If you miss a result, review it in the pits.
 
 ### What the coach says while you drive
 
@@ -286,7 +250,18 @@ deliberately cautious.
 
 ## The lesson plan
 
-**Panel → Coach** is the page to open in the pits.
+**Panel → Coach** opens with the next exercise, the evidence from the last
+pass and a target. A timing exercise checks two gaps to the reference, one
+at the exit and one on the following straight. Both must be small enough.
+Repeat mode ends at the exit and shows a single target.
+
+Use **Previous turn** and **Next turn** to inspect other corners without
+changing your lesson. **Follow focus** comes back to the coach's pick.
+White is your speed, blue is the reference. The red strips below show the
+reference brake input above your own. The six most recent attempts read
+left to right. The yellow underline marks the latest one. A negative time
+means you were quicker. **OUT** means the pass left the track and earns no
+time or progress. A pass in traffic sits out the comparison entirely.
 
 - **Focus corner.** The corner with the biggest typical loss over your last
   three passes, and its most common cause. One bad pass does not count for
@@ -306,7 +281,8 @@ deliberately cautious.
 - **Training steps**, in the order a beginner should take them: stay on the
   track, brake at the right place, carry the speed, get on the power, be
   consistent. Each shows how far along you are.
-- **Skills**: five scores from 0 to 100 against the teacher.
+- **Skills** cover braking, corner speed, exits, line, smooth hands and
+  consistency. A dash means there is too little data to score that skill.
 - **Ideal lap**: the best you have driven through every part of the track,
   added up. It is a lap you have already driven, only not in one go.
 - **Where the time goes**: every corner, biggest typical loss first.
@@ -353,7 +329,7 @@ by doing nearly that lap again and again, in traffic, without a mistake.
 
 - **Spotter.** With other cars on track it says "car left" or "car right"
   when one is alongside, "three wide" when there is one on each side, and
-  "clear" when they have gone. The HUD card gets a red edge on that side.
+  "clear" when they have gone. The card names the occupied side and lights up that edge.
 - **No coaching in a fight.** While a car is alongside or within 25 m ahead,
   the live coach says nothing, and a corner taken in traffic is left out of
   the lesson plan: it says nothing about how you drive it alone.
@@ -394,19 +370,34 @@ level when there is one, otherwise from the training steps.
 
 ## Replaying a session
 
-With "Keep the last laps of each session" on (the default), the app also
-writes the last six laps to `<track>__<car>.session.txt` next to the report.
-On a computer with LuaJIT, ffmpeg and Python:
+Build a self-contained HTML replay with Bash, LuaJIT, ffmpeg and Python 3.
+You can start with the simulated session from the preview.
 
-```
-tools/make_replay.sh my-session.html --session <file.session.txt> --combo <track__car.txt>
+```sh
+tools/make_replay.sh demo.html 20
 ```
 
-builds a page that plays those laps back from above, with the HUD and the
-voice as the app produces them for those laps. It is the current version of
-the app run over your laps again, so it shows what it says now, which can
-differ from what you heard in the car. Lock-ups, slides and track limits are
-not in the file.
+For your own session, leave **Keep the last laps of each session** enabled.
+The app saves the last six laps next to the report. Replace the sample
+paths below with your session and matching car/track files.
+
+```sh
+tools/make_replay.sh my-session.html --session my-car.session.txt --combo my-car.txt
+```
+
+Open the HTML file in a browser. Select a turn and press **L** to loop it.
+Use **[** and **]** to switch laps at the same spot. Compare the solid pedal
+traces with the dashed reference and check your exit speed. **Space** pauses
+playback. **Shift + Left/Right** steps a frame. Click a caption to hear it again.
+
+The yellow car is yours. The white ghost follows the teacher from the
+matching file, or your fastest valid lap in the session if there is no
+teacher. Without a valid reference, you can still replay your own driving.
+The graph keeps that reference even when the coach moves on to the limit lap.
+
+The current app runs again over your saved laps. The calls can differ from
+what you heard in the car. Lap validity is recorded, but the file lacks the
+individual lock-ups, slides and track-limit events.
 
 ## The session report
 
@@ -517,6 +508,9 @@ game. With LuaJIT installed:
 ```
 luajit tests/run.lua            # logic tests
 luajit tests/smoke.lua          # whole app against a stand-in for the game
+luajit tests/practice.lua       # feedback, goals, repeat cues and corner review
+luajit tests/map_layout.lua     # map sizing, crowded corners and fallback APIs
+luajit tests/replay.lua         # matching teacher, solo and invalid sessions
 luajit tests/story.lua 45       # prints what the coach says to a simulated learner, lap by lap
 tools/make_replay.sh out.html   # the same session as a page you can watch (needs ffmpeg, python3)
 tools/make_voice.sh [voice]     # regenerate the voice clips (macOS)
@@ -525,7 +519,7 @@ luajit tools/make_update.lua "what is new"   # refresh update.txt before a commi
 
 `update.txt` is the list the in-app updater reads. The tests fail when it does
 not match the files, so it cannot be forgotten. Every threshold lives in
-`src/config.lua`. All on-screen text is in `src/strings.lua`. Only
+`src/config.lua`. The coaching copy lives in `src/strings.lua`. Only
 `src/sim.lua` reads game state.
 
 ## License

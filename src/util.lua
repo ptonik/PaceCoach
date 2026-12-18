@@ -62,7 +62,8 @@ end
 
 -- 420 -> "+0.42", -1234 -> "-1.23"
 function U.formatDelta(ms)
-  if not ms then return '' end
+  if not ms then return '--' end
+  if math.abs(ms) < 5 then return '0.00' end
   local s = ms / 1000
   if s >= 0 then return string.format('+%.2f', s) end
   return string.format('-%.2f', -s)

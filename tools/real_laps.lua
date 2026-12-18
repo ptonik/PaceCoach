@@ -32,16 +32,19 @@ function Real.load(sessionText, comboText)
 
   local teacher
   local combo = comboText and Reference.decode(comboText)
-  if combo and combo.n == n then teacher = combo.laps.teacher end
+  if combo and combo.n == n and combo.track == session.track and combo.car == session.car then
+    teacher = combo.laps.teacher
+    if teacher and not teacher.valid then teacher = nil end
+  end
 
   -- The track as the game described it: the teacher follows the ideal line
   -- closely, so its path stands in for it; failing that, the fastest lap.
-  local lineLap = teacher
-  if not lineLap then
-    for _, lap in ipairs(laps) do
-      if not lineLap or lap.timeMs < lineLap.timeMs then lineLap = lap end
-    end
+  local best
+  for _, lap in ipairs(laps) do
+    if lap.valid and (not best or lap.timeMs < best.timeMs) then best = lap end
   end
+  -- An invalid lap can supply geometry, but never a personal best or ghost.
+  local lineLap = teacher or best or laps[1]
   local mirror = session.left == -1
   local sx = mirror and -1 or 1
   local points = {}
@@ -56,7 +59,8 @@ function Real.load(sessionText, comboText)
 
   -- Each lap as 60 samples a second, with how far it ran from the line.
   local samples, dt = {}, 1 / 60
-  local out = { world = world, store = store, samples = samples, laps = {},
+  local out = { world = world, store = store, samples = samples, laps = {}, valid = {},
+    reference = teacher or best,
     teacherMs = teacher and teacher.timeMs or nil,
     fake = { mirror = mirror, lengthM = (n > config.grid.minCells and n < config.grid.maxCells) and n * config.grid.cellM or nil } }
   local function at(arr, j, f)
@@ -65,6 +69,7 @@ function Real.load(sessionText, comboText)
   end
   for li, lap in ipairs(laps) do
     out.laps[li] = lap.timeMs
+    out.valid[li] = lap.valid
     local off = {}
     for i = 1, n do
       local a, b = points[i], points[(i % n) + 1]

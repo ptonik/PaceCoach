@@ -33,7 +33,7 @@ function Pilot:reset()
   self.armed = true
   self.belowT = 0
   self.cueT = nil
-  self.cueKind = nil
+  self.cueKind, self.cueCorner = nil, nil
   self.lastCell = nil
   self.recued = false
   self.cueFor, self.cueN, self.brakeCueT = nil, 0, nil
@@ -80,7 +80,7 @@ end
 -- opts: { leadS = extra seconds of warning for the brake cue,
 --         callLeadS = how early corners are called (default from config),
 --         gas, brake = current pedals 0..1,
---         busy = true while the driver is dealing with a mistake }
+--         busy = true while recovering, traffic = true when racing close }
 -- Returns card (what to show) and events (what to say this frame).
 function Pilot:update(pos, speedMs, dt, opts)
   local events = self.events
@@ -196,20 +196,22 @@ function Pilot:update(pos, speedMs, dt, opts)
     if self.cueFor ~= governIdx then self.cueFor, self.cueN = governIdx, 0 end
     self.cueN = self.cueN + 1
     self.brakeCueT = 0
-    self.cueT, self.cueKind = 0, kind
+    self.cueT, self.cueKind, self.cueCorner = 0, kind, corners[governIdx]
     events[#events + 1] = { kind = kind, corner = corners[governIdx] }
   elseif plan.fixed and active and kind == 'brake' and not self.armed and not self.recued
       and self.cueKind == 'brake' and self.cueT and self.cueT >= cfg.reCueS
       and v > env[cell] and opts and opts.brake and opts.brake < 0.1 then
     -- Past the benchmark's brake point and still not braking: say it again.
     self.recued = true
-    self.cueT = 0
+    self.cueT, self.cueCorner = 0, corners[governIdx]
     events[#events + 1] = { kind = 'brake', corner = corners[governIdx], again = true }
   end
   -- Throttle cue: with a benchmark, say so at the point where it went back
   -- to the throttle, if the driver has not done so yet.
   local targets = plan.targets
-  if targets and self.lastCell and active and not needNow then
+  local blocked = opts and (opts.traffic or opts.busy)
+  if blocked and self.cueKind == 'throttle' then self.cueT = nil end
+  if targets and self.lastCell and active and not needNow and not blocked then
     local moved = U.forward(self.lastCell, cell, n)
     if moved > 0 and moved < n / 10 then
       for step = 0, 1 do
@@ -218,7 +220,7 @@ function Pilot:update(pos, speedMs, dt, opts)
         if tg and tg.throttleCell then
           local toPoint = U.forward(self.lastCell, tg.throttleCell, n)
           if toPoint > 0 and toPoint <= moved and ((opts and opts.gas) or 1) < cfg.throttleLowGas then
-            self.cueT, self.cueKind = 0, 'throttle'
+            self.cueT, self.cueKind, self.cueCorner = 0, 'throttle', corners[idx]
             events[#events + 1] = { kind = 'throttle', corner = corners[idx] }
             break
           end
@@ -228,11 +230,11 @@ function Pilot:update(pos, speedMs, dt, opts)
   end
   self.lastCell = cell
 
-  local cue
-  if needNow and (not already or v > env[cell]) then
-    cue = kind
-  elseif self.cueT and self.cueT < cfg.cueHoldS then
-    cue = self.cueKind
+  local cue, cueCorner
+  if active and needNow and (not already or v > env[cell]) then
+    cue, cueCorner = kind, corners[governIdx]
+  elseif active and self.cueT and self.cueT < cfg.cueHoldS then
+    cue, cueCorner = self.cueKind, self.cueCorner
   end
 
   card.ready = true
@@ -240,7 +242,8 @@ function Pilot:update(pos, speedMs, dt, opts)
   card.inCorner = inCorner
   card.distStartM = distStartM
   card.distBrakeM = distBrakeM
-  card.cue = cue
+  card.cue, card.cueCorner = cue, cueCorner
+  card.approach = kind
   card.brakeFor = governIdx and corners[governIdx] or nil
   card.target = targets and targets[best] or nil            -- real targets, if a benchmark exists
   card.estKmh = (c.vTargetMs or 0) * 3.6

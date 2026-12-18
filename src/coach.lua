@@ -9,7 +9,7 @@ local Coach = {}
 
 -- ref, got: results of Metrics.measure for the benchmark and for this pass.
 -- extra: { wideM = metres outside the benchmark line at the slowest point,
---          offTrack = bool }
+--          offTrack = bool, lossMs = optional full segment time loss }
 -- cfg = config.coach
 -- Returns { lossMs =, id =, value =, good = bool }.
 -- ids: gain, ok, offTrack, brakeLate, brakeEarly, noBrake, noTrail, overSlow,
@@ -17,7 +17,7 @@ local Coach = {}
 -- extra.gamepad = true leaves the steering out of it (a stick is not a wheel).
 function Coach.judge(ref, got, extra, cfg)
   extra = extra or {}
-  local loss = got.timeMs - ref.timeMs
+  local loss = extra.lossMs or (got.timeMs - ref.timeMs)
   local res = { lossMs = loss, good = false }
 
   if extra.offTrack then

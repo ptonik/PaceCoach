@@ -7,7 +7,7 @@ local U = require('src/util')
 
 local Report = {}
 
-local function delta(ms) return U.formatDelta(ms) .. ' s' end
+local function delta(ms) return ms and (U.formatDelta(ms) .. ' s') or '--' end
 
 -- d = {
 --   version, track, car, date,
@@ -41,12 +41,15 @@ function Report.build(d)
     add()
     local tries = d.focus.tries or 0
     add(string.format('Working on: %s. %s (%d %s)', d.focus.corner, d.focus.text or '', tries, tries == 1 and 'try' or 'tries'))
+    if d.focus.proof then add('  Last pass: ' .. d.focus.proof) end
+    if d.focus.goal then add('  Goal: ' .. d.focus.goal) end
   end
   if d.fixed and #d.fixed > 0 then
     add()
     add('Sorted this session:')
     for _, f in ipairs(d.fixed) do
-      add(string.format('  %s   %s to %s', f.corner, delta(f.fromMs), delta(f.toMs)))
+      local change = f.fromMs and (delta(f.fromMs) .. ' to ' .. delta(f.toMs)) or 'clean again'
+      add('  ' .. f.corner .. '   ' .. change)
     end
   end
   if d.corners and #d.corners > 0 then

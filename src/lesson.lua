@@ -56,13 +56,15 @@ end
 function Lesson:_score(k)
   local cfg = self.cfg
   local passes = self.corners[k].passes
-  local losses, exits, votes, latest = {}, {}, {}, {}
+  local losses, clean, exits, votes, latest = {}, {}, {}, {}, {}
   for i = math.max(1, #passes - cfg.medianOf + 1), #passes do
     local p = passes[i]
     local loss = p.lossMs
     if p.id == 'offTrack' and loss < cfg.offTrackMs then loss = cfg.offTrackMs end
     losses[#losses + 1] = loss
-    exits[#exits + 1] = p.exitMs
+    if p.id ~= 'offTrack' then
+      clean[#clean + 1], exits[#exits + 1] = loss, p.exitMs
+    end
     if not NO_REMEDY[p.id] then
       votes[p.id] = (votes[p.id] or 0) + 1
       latest[p.id] = { order = i, value = p.value }
@@ -75,7 +77,9 @@ function Lesson:_score(k)
       id, bestVotes, bestOrder = name, count, order
     end
   end
-  return median(losses) or 0, id, id and latest[id].value or nil, median(exits) or 0
+  -- A single excursion should not keep dragging us back after two clean passes.
+  if id == 'offTrack' and #passes - latest[id].order >= cfg.masterStreak then id = nil end
+  return median(losses) or 0, id, id and latest[id].value or nil, median(exits) or 0, median(clean)
 end
 
 -- Picks the next thing to work on: the corner with the biggest typical loss
@@ -87,15 +91,15 @@ function Lesson:choose()
     local c = self.corners[k]
     local resting = self.parked[k] and c.count < self.parked[k]
     if #c.passes > 0 and not resting then
-      local score, id, value, exitMs = self:_score(k)
+      local score, id, value, exitMs, cleanMs = self:_score(k)
       -- The coaching stage decides what comes first: a beginner's brake
       -- points and line before corner speed, and nothing advanced at all.
       local tier, weight = self.tier or 3, 1
       if id and tier == 1 and ADVANCED[id] then id, value = 'overSlow', nil end
       if id and ((tier == 1 and not FOUNDATION[id]) or (tier == 2 and ADVANCED[id])) then weight = cfg.tierWeight end
       if id and score >= cfg.minFocusMs and (not best or score * weight > best.weighted) then
-        best = { k = k, id = id, value = value, firstId = id, baseMs = score, baseExitMs = exitMs,
-          weighted = score * weight, tries = 0, streak = 0 }
+        best = { k = k, id = id, value = value, firstId = id, baseMs = cleanMs or 0, baseExitMs = exitMs,
+          weighted = score * weight, tries = 0, streak = 0, recovery = id == 'offTrack' }
       end
     end
   end
@@ -121,7 +125,7 @@ function Lesson:choose()
     local pick, pickAge, pickMs
     for k = 1, self.m do
       local c = self.corners[k]
-      if #c.passes > 0 then
+      if #c.passes > 0 and c.passes[#c.passes].id ~= 'offTrack' then
         local age = self.passTotal - (self.pushed[k] or -1e9)
         local ms = c.bestSegMs or 0
         if not pick or age > pickAge or (age == pickAge and ms > pickMs) then pick, pickAge, pickMs = k, age, ms end
@@ -135,8 +139,20 @@ function Lesson:choose()
   return best
 end
 
--- Records one pass through corner k, judged just past its exit.
---   res: from Coach.judge, detail: from Coach.detail
+-- The two timing goals for a pace lesson. Some losses only become visible
+-- down the straight, so scale the exit target to the share visible there.
+function Lesson:thresholds(f)
+  f = f or self.focus
+  if not f or f.recovery or f.steady or f.push then return nil, nil end
+  local cfg = self.cfg
+  local share = math.min(1, f.baseExitMs / math.max(1, f.baseMs))
+  return math.max(cfg.masterFloorMs, cfg.masterMs * share, f.baseExitMs * cfg.masterFrac),
+    math.max(cfg.masterMs, f.baseMs * cfg.masterFrac)
+end
+
+-- Records one pass through corner k. For a full segment res.lossMs includes
+-- the following straight and res.exitMs is the earlier split at the exit.
+-- In repeat mode the exit itself is the finish.
 -- Returns a verdict:
 --   { k =, nowMs =, prevMs =, kind = 'first' | 'better' | 'same' | 'worse',
 --     focus = true when k is the corner being worked on; kind is then also
@@ -148,9 +164,9 @@ function Lesson:record(k, res, detail)
   if not c then return nil end
   local cfg = self.cfg
   local prev = c.passes[#c.passes]
-  local loss = res.lossMs
+  local loss, exit = res.lossMs, res.exitMs or res.lossMs
   c.passes[#c.passes + 1] = {
-    id = res.id, lossMs = loss, exitMs = loss, value = res.value, detail = detail, good = res.good == true,
+    id = res.id, lossMs = loss, exitMs = exit, value = res.value, detail = detail, good = res.good == true,
   }
   if #c.passes > cfg.keepPasses then table.remove(c.passes, 1) end
   c.count = c.count + 1
@@ -167,14 +183,35 @@ function Lesson:record(k, res, detail)
     end
   end
 
-  local verdict = { k = k, nowMs = loss, prevMs = prev and prev.exitMs or nil, kind = 'first' }
-  if prev then
-    local change = loss - prev.exitMs
+  -- A shortcut is neither an improvement nor a baseline for the next try.
+  local verdict = { k = k, nowMs = loss, kind = 'first' }
+  if res.id == 'offTrack' then
+    verdict.kind = 'offTrack'
+  elseif prev and prev.id ~= 'offTrack' then
+    verdict.prevMs = prev.lossMs
+    local change = loss - prev.lossMs
     verdict.kind = (change <= -cfg.betterMs and 'better') or (change >= cfg.betterMs and 'worse') or 'same'
   end
 
   local f = self.focus
-  if f and f.k == k and f.steady then
+  if f and f.k == k and res.id == 'offTrack' then
+    verdict.focus = true
+    f.tries, f.streak, f.judged = f.tries + 1, 0, false
+    if f.push then
+      -- When an experiment fails, ask for a pair of clean runs before
+      -- suggesting another push. There is no valid time to beat here.
+      self.pushed[k] = self.passTotal
+      f.push, f.recovery, f.firstId, f.tries = nil, true, 'offTrack', 0
+    elseif not f.steady and not f.recovery and not f.resume then
+      f.resume = { id = f.id, value = f.value }
+    end
+    if not f.steady then f.id, f.value = 'offTrack', nil end
+    if f.tries >= cfg.parkAfter then
+      self.parked[k] = c.count + cfg.parkPasses
+      self.focus = nil
+      verdict.next = self:choose()
+    end
+  elseif f and f.k == k and f.steady then
     -- Working on doing the same thing every lap.
     verdict.focus = true
     f.tries = f.tries + 1
@@ -193,7 +230,7 @@ function Lesson:record(k, res, detail)
     verdict.focus = true
     f.tries = f.tries + 1
     verdict.kind = (res.id == 'gain') and 'pushGain' or 'pushed'
-    if f.tries >= cfg.pushTries or res.id == 'offTrack' then
+    if f.tries >= cfg.pushTries then
       self.pushed[k] = self.passTotal
       self.focus = nil
       verdict.next = self:choose()
@@ -201,16 +238,13 @@ function Lesson:record(k, res, detail)
   elseif f and f.k == k then
     verdict.focus = true
     f.tries = f.tries + 1
-    -- Only part of a loss shows by the exit, so the bar is set against what
-    -- this corner typically showed there when it was picked.
-    local share = math.min(1, f.baseExitMs / math.max(1, f.baseMs))
-    local floor = math.max(cfg.masterFloorMs, cfg.masterMs * share)
-    local good = res.id ~= 'offTrack' and loss <= math.max(floor, f.baseExitMs * cfg.masterFrac)
+    if f.resume then f.id, f.value, f.resume = f.resume.id, f.resume.value, nil end
+    local exitGoal, fullGoal = self:thresholds(f)
+    local good = f.recovery or (exit <= exitGoal and loss <= fullGoal)
     f.judged, f.lastGood = true, good
     if good then
-      f.streak = f.streak + 1
-      f.everGood = true
       verdict.kind = 'good'
+      verdict.recovery = f.recovery
     else
       f.streak = 0
       if not NO_REMEDY[res.id] then f.id, f.value = res.id, res.value end   -- the cause may have moved on
@@ -246,7 +280,8 @@ function Lesson:settle(k, segMs, lossMs, clean)
   if not (f and f.k == k and not f.push and not f.steady and f.judged and lossMs) then return nil end
   f.judged = false
   if not f.lastGood then return nil end
-  if not clean or lossMs > math.max(cfg.masterMs, f.baseMs * cfg.masterFrac) then
+  local _, fullGoal = self:thresholds(f)
+  if not clean or (fullGoal and lossMs > fullGoal) then
     f.streak = 0                    -- fine at the exit, but the time went on the way out
     if f.tries >= cfg.parkAfter then
       self.parked[k] = c.count + cfg.parkPasses
@@ -255,10 +290,21 @@ function Lesson:settle(k, segMs, lossMs, clean)
     end
     return nil
   end
-  if f.streak < cfg.masterStreak then return nil end
-  self.fixed[#self.fixed + 1] = { k = k, id = f.firstId, fromMs = f.baseMs, toMs = lossMs }
+  -- Only a completed pass advances the streak. A reset between the exit and
+  -- the end of the segment must not turn a single good try into a pair.
+  f.streak = f.streak + 1
+  if f.streak < cfg.masterStreak then
+    -- The next attempt confirms this one. Hold the successful marker
+    -- instead of walking it another step towards the benchmark.
+    if p and p.detail and p.detail.brakeDiffM then
+      c.brakeTargetM = math.max(0, p.detail.brakeDiffM)
+    end
+    return nil
+  end
+  local from = not f.recovery and f.baseMs or nil
+  self.fixed[#self.fixed + 1] = { k = k, id = f.firstId, fromMs = from, toMs = lossMs }
   self.focus = nil
-  return { kind = 'fixed', k = k, fromMs = f.baseMs, toMs = lossMs, next = self:choose() }
+  return { kind = 'fixed', k = k, fromMs = from, toMs = lossMs, next = self:choose() }
 end
 
 -- Called at the end of every lap. Returns what to tell the driver:
@@ -287,7 +333,7 @@ function Lesson:lapDone(timeMs, valid)
   for k = 1, self.m do
     local passes = self.corners[k].passes
     local p = passes[#passes]
-    if p and (not worstMs or p.lossMs > worstMs) then worstK, worstMs = k, p.lossMs end
+    if p and p.id ~= 'offTrack' and (not worstMs or p.lossMs > worstMs) then worstK, worstMs = k, p.lossMs end
   end
   return { focus = self.focus, changed = changed, worstK = worstK, worstMs = worstMs }
 end
@@ -332,21 +378,28 @@ function Lesson:ranking()
   for k = 1, self.m do
     local c = self.corners[k]
     if #c.passes > 0 then
-      local score, id, value = self:_score(k)
+      local _, id, value = self:_score(k)
       local last = c.passes[#c.passes]
-      local best
-      for _, p in ipairs(c.passes) do
-        if not best or p.lossMs < best then best = p.lossMs end
+      -- The off-track penalty ranks coaching priorities only. Never present
+      -- that synthetic value to the driver as measured time.
+      local best, recent = nil, {}
+      for i = #c.passes, 1, -1 do
+        local p = c.passes[i]
+        if p.id ~= 'offTrack' then
+          if not best or p.lossMs < best then best = p.lossMs end
+          if #recent < self.cfg.medianOf then recent[#recent + 1] = p.lossMs end
+        end
       end
       rows[#rows + 1] = {
-        k = k, typicalMs = score, id = id, value = value, lastMs = last.lossMs, lastId = last.id,
+        k = k, typicalMs = median(recent), id = id, value = value,
+        lastMs = last.id ~= 'offTrack' and last.lossMs or nil, lastId = last.id,
         bestMs = best, passes = c.count, parked = self.parked[k] ~= nil and c.count < self.parked[k],
         steady = self:steadiness(k),
       }
     end
   end
   table.sort(rows, function(a, b)
-    if a.typicalMs ~= b.typicalMs then return a.typicalMs > b.typicalMs end
+    if a.typicalMs ~= b.typicalMs then return (a.typicalMs or -math.huge) > (b.typicalMs or -math.huge) end
     return a.k < b.k
   end)
   return rows

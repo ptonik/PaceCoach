@@ -2,7 +2,7 @@
 -- These are starting values; they are meant to be tuned after real laps.
 
 return {
-  version = '0.9.1',
+  version = '0.10.0',
 
   grid = {
     cellM = 2,          -- target cell length along the track

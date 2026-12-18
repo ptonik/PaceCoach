@@ -1,188 +1,310 @@
-<title>PaceCoach Replay</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PaceCoach · Session replay</title>
 <style>
-/* Layout: a pit-wall monitor. The track view and the app's own HUD sit side by
-   side on a dark screen; the lap ladder runs underneath like a timing page. */
 :root {
-  --bg: #eceeea;
-  --panel: #f8f9f6;
-  --ink: #161b1d;
-  --muted: #586366;
-  --line: #cfd5d0;
-  --accent: #0b6e99;
-  --brake: #c2271e;
-  --throttle: #1a8541;
-  --screen: #171d1b;
-  --screen-ink: #e9efeb;
-  --screen-dim: #93a09a;
-  --display: 'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
-  --body: 'Barlow', 'Segoe UI', system-ui, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0d1112; --panel: #151b1c; --ink: #e7ecec; --muted: #93a0a2; --line: #273033;
-    --accent: #58c4ef; --brake: #ff6258; --throttle: #4dd47c;
-    --screen: #080b0a; --screen-ink: #e9efeb; --screen-dim: #87948e;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0d1112; --panel: #151b1c; --ink: #e7ecec; --muted: #93a0a2; --line: #273033;
-  --accent: #58c4ef; --brake: #ff6258; --throttle: #4dd47c;
-  --screen: #080b0a; --screen-ink: #e9efeb; --screen-dim: #87948e;
   color-scheme: dark;
+  --bg: #0c0e10; --panel: #15181b; --well: #101214; --line: #303438;
+  --ink: #f5f6f7; --muted: #a4acb5; --yellow: #ffda54; --brake: #ff7059; --gas: #5ae1ac;
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --body: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
-* { box-sizing: border-box; }
-body {
-  background: var(--bg); color: var(--ink);
-  font-family: var(--body); font-size: 16px; line-height: 1.5;
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); font-variant-numeric: tabular-nums }
+h1, h2, p { margin: 0 }
+main { max-width: 1232px; margin: auto; padding: 0 max(18px, env(safe-area-inset-right)) 60px max(18px, env(safe-area-inset-left)) }
+header, .row, .controls, .turns, .summary, .legend, .split { display: flex; align-items: center; gap: 12px }
+header, .split { justify-content: space-between }
+header { min-height: 80px; flex-wrap: wrap; padding: 16px 0 }
+h1 { display: flex; align-items: center; gap: 9px; font: italic 950 25px/1 var(--body); letter-spacing: -.05em }
+h1 svg, .accent { color: var(--yellow) }
+.mode { border-left: 1px solid var(--line); padding-left: 14px }
+.label, .mode, dt, th, .legend, #turn, #delta { font: 600 11px/1.3 var(--mono); letter-spacing: .075em; text-transform: uppercase; color: var(--muted) }
+dl { display: flex; margin: 0; gap: 28px }
+dl div { display: grid; gap: 3px }
+dd { font: 650 16px/1.2 var(--mono); margin: 0 }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.monitor { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); background: var(--well) }
+.track { position: relative; min-width: 0; isolation: isolate; overflow: hidden }
+canvas { display: block; width: 100% }
+#scene { position: absolute; inset: 0; height: 100%; z-index: -1 }
+.track .split { padding: 15px; background: linear-gradient(#101214bd, transparent) }
+#turn, #delta { color: var(--ink); padding: 6px 9px; background: #101214e6; border-radius: 4px; white-space: nowrap; letter-spacing: .025em }
+#turn { color: var(--yellow) }
+#delta[data-gain="yes"], .gain { color: var(--gas) }
+#delta[data-gain="no"], .loss { color: var(--brake) }
+.readout { position: absolute; bottom: 0; left: 0; width: 100%; padding: 35px 20px 16px; background: linear-gradient(transparent, #090a0dba); pointer-events: none }
+#speed { font: italic 850 clamp(42px, 5vw, 66px)/1 var(--body); letter-spacing: -.065em; margin-right: 7px }
+.console { min-width: 0; border-left: 1px solid var(--line); padding: 15px 16px 0; display: flex; flex-direction: column; gap: 10px }
+.console .split h2::before, .legend span::before { content: ''; display: inline-block; vertical-align: middle; width: 6px; height: 6px; margin-right: 7px; background: currentColor }
+.console .split h2::before { background: var(--yellow) }
+#hud { aspect-ratio: 460 / 250 }
+#compare { display: grid; grid-template-columns: 1.3fr repeat(3, 1fr); align-items: baseline; gap: 5px 8px; padding: 10px 0; border-top: 1px solid var(--line); font: 600 14px/1.2 var(--mono); text-align: right }
+#compare > :nth-child(4n+1) { text-align: left }
+#compare .label { font-size: 10px; white-space: nowrap; letter-spacing: .03em }
+#compare .reference { color: var(--muted) }
+.radio { padding: 6px 0; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: center }
+.radio svg { color: var(--yellow); flex: none }
+#caption { flex: 1; text-align: left; background: none; line-height: 1.25; padding: 4px 0; border: 0 }
+#caption time { font: 12px var(--mono); color: var(--muted); margin-right: 12px }
+#caption:hover:not(:disabled) { color: var(--yellow) }
+button, select { font: 600 14px/1 var(--body); color: inherit; background: #21262a; border: 1px solid transparent; border-radius: 6px; min-height: 40px; cursor: pointer; padding: 0 13px; white-space: nowrap; font-variant-numeric: tabular-nums }
+button:hover:not(:disabled), select:hover { background: #343a40; border-color: #495158 }
+button:disabled { opacity: .48; cursor: default }
+button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px }
+button svg { width: 16px; height: 16px; vertical-align: -3px }
+button[aria-pressed=true]:not(#sound) { background: #ffda5414; color: var(--yellow); border-color: #ffda5459 }
+.controls, .turns, .timeline, .summary { border-top: 1px solid var(--line); padding: 12px 18px }
+.controls { flex-wrap: wrap }
+.group { display: flex; gap: 4px }
+#play, #play:hover { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--yellow); color: #141615; min-width: 95px; height: 44px }
+#play:hover { background: #ffe583 }
+#play[data-playing=true] .start, #play:not([data-playing=true]) .pause { display: none }
+#clock { font: 600 18px/1 var(--mono); letter-spacing: -.05em }
+#lapLength { color: var(--muted); font: 13px/1 var(--mono) }
+.rate { padding-inline: 10px; min-width: 40px }
+.controls .group:last-child { margin-left: auto }
+#sound { min-width: 90px; color: var(--muted) }
+#sound[aria-pressed=true]:not(:disabled) { color: var(--ink) }
+#sound:disabled { opacity: .8 }
+.timeline { padding-block: 10px 6px; background: var(--well) }
+.legend { flex-wrap: wrap; font-size: 11px; gap: 14px }
+.legend .brake { color: var(--brake) }
+.legend .gas { color: var(--gas) }
+.legend .ref::before { width: 16px; height: 0; background: none; border-top: 2px dashed currentColor }
+.legend .ref { margin-left: auto }
+.graph { position: relative; height: 80px; margin-top: 6px }
+#trace { height: 100%; pointer-events: none }
+#cursor { position: absolute; top: 0; bottom: 1px; border-left: 2px solid var(--yellow); pointer-events: none }
+#cursor::before { content: ''; width: 10px; height: 10px; border-radius: 2px; background: var(--yellow); position: absolute; left: -6px }
+#scrub { appearance: none; cursor: crosshair; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent }
+#scrub::-webkit-slider-thumb { appearance: none; width: 1px; height: 1px; background: transparent }
+#scrub::-moz-range-thumb { width: 1px; height: 1px; border: none; background: transparent }
+#scrub::-moz-range-track { background: transparent }
+.turns { flex-wrap: wrap; gap: 8px; padding-block: 8px }
+#turns { display: flex; flex-wrap: wrap; gap: 4px }
+#turns button { padding: 0 10px; min-width: 42px; font: 600 14px/1 var(--mono) }
+#loop { margin-left: auto }
+#loop svg { margin-right: 5px }
+.summary { gap: 20px; background: #1c2023; padding-block: 17px }
+.summary p { flex: 1; font-weight: 550; text-wrap: pretty }
+.summary h2 { color: var(--yellow) }
+.summary button { border-color: #485157 }
+.summary button:first-child { color: var(--yellow) }
+.results { margin: 30px 0 20px }
+.results h2 { font-size: 22px; letter-spacing: -.035em }
+.results .split { flex-wrap: wrap; margin-bottom: 12px }
+.hint, details { color: var(--muted); font-size: 13px }
+table { width: 100%; border-collapse: collapse; text-align: left }
+th, td { padding: 7px 12px; vertical-align: middle }
+th { padding-block: 12px; background: var(--well) }
+td { border-top: 1px solid var(--line) }
+td.time, .gap { font: 600 14px/1.2 var(--mono); white-space: nowrap }
+td.time { width: 115px }
+td.time small { display: block; color: var(--gas); margin-top: 3px }
+td:first-child { width: 95px }
+td:nth-child(3) { width: 215px }
+td:nth-child(4) { width: 18% }
+td:last-child { color: var(--muted); font-size: 14px }
+td button { padding: 0 7px; color: var(--ink); background: none; text-align: left }
+td:last-child button { white-space: normal; font-size: inherit; line-height: 1.3; color: var(--muted) }
+tr.now { background: #ffda5409; box-shadow: inset 3px 0 0 var(--yellow) }
+tr.now button { color: var(--yellow) }
+.gap { display: flex; align-items: center; gap: 12px }
+.gap i { display: block; height: 5px; background: currentColor; border-radius: 1px }
+details { border-bottom: 1px solid var(--line); padding-block: 6px }
+summary { cursor: pointer; padding-block: 8px; font-weight: 600; color: var(--ink) }
+details p { margin: 0 0 8px; max-width: 88ch }
+kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px }
+@media (max-width: 900px) {
+  .monitor { grid-template-columns: 1.15fr 1fr }
+  .controls, .turns, .timeline, .summary { padding-inline: 12px }
+  .summary { gap: 12px; flex-wrap: wrap }
+  .summary p { flex-basis: 60% }
+  .gap i { display: none }
+  td:nth-child(3) { width: auto }
+  .console { padding: 12px 12px 0 }
+  dl { gap: 16px }
 }
-.wrap {
-  max-width: 1120px; margin: 0 auto; padding-block: 28px 48px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: flex; flex-direction: column; gap: 22px;
+@media (max-width: 760px) {
+  main { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)) }
+  header { gap: 16px; padding: 16px 4px }
+  h1 { font-size: 22px }
+  dl { width: 100%; justify-content: space-between; gap: 5px }
+  dd { font-size: 14px }
+  .monitor { grid-template-columns: minmax(0, 1fr) }
+  .track { aspect-ratio: 1.55 }
+  .track .split { padding: 8px }
+  #turn, #delta { padding: 5px 6px; font-size: 10px }
+  .readout { padding: 16px 10px 10px }
+  .console { border-top: 1px solid var(--line); border-left: none; gap: 5px }
+  #hud { max-width: 460px; margin: 0 auto }
+  .radio { padding: 2px 0 }
+  .controls { gap: 8px; justify-content: space-between }
+  .controls .group:last-child { margin-left: 0; width: 100% }
+  .controls .group:last-child button { flex: 1; padding-inline: 5px }
+  #clock { font-size: 16px }
+  #lapLength { display: none }
+  #play { padding: 0 10px; min-width: 84px }
+  button, select { min-height: 44px; padding-inline: 10px }
+  .legend { gap: 6px 10px; font-size: 10px; letter-spacing: 0 }
+  .legend .ref { margin-left: 0 }
+  .legend span::before { margin-right: 4px }
+  .turns > .label, .results th:nth-child(4), .results td:nth-child(4) { display: none }
+  .summary { display: block }
+  .summary p { margin-top: 5px }
+  .summary .group { margin-top: 12px; flex-wrap: wrap }
+  th, td { padding-inline: 5px }
+  .results td { width: auto; font-size: 13px }
+  .results td button { font-size: 13px; padding-inline: 3px }
+  .results .gap { font-size: 12px }
+  .results th { font-size: 10px; letter-spacing: 0 }
 }
-header { display: flex; flex-direction: column; gap: 6px; }
-h1 {
-  font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vw, 52px);
-  line-height: 1; letter-spacing: 0.01em; margin: 0; text-transform: uppercase; text-wrap: balance;
+@media (max-width: 400px) {
+  #play { min-width: 44px }
+  #play span { display: none }
+  .results td.time, .results .gap { font-size: 11px }
+  .results td button { max-width: 105px }
+  .mode { font-size: 10px }
 }
-h1 span { color: var(--accent); }
-.lede { margin: 0; max-width: 64ch; color: var(--muted); }
-h2 {
-  font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: 0.12em;
-  text-transform: uppercase; color: var(--muted); margin: 0;
-}
-
-/* The screen */
-.monitor {
-  background: var(--screen); color: var(--screen-ink); border-radius: 6px; padding: 12px;
-  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start;
-}
-.pane { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.pane-label {
-  font-family: var(--display); font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase;
-  color: var(--screen-dim); display: flex; justify-content: space-between; gap: 12px;
-}
-canvas { display: block; width: 100%; max-width: 100%; border-radius: 4px; }
-#scene { aspect-ratio: 16 / 11; background: #222a26; }
-#hud { aspect-ratio: 460 / 390; background: #2c3731; }
-.radio { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-height: 104px; }
-.radio li { display: flex; gap: 10px; font-size: 15px; color: var(--screen-dim); }
-.radio li:first-child { color: var(--screen-ink); font-weight: 600; }
-.radio time { font-variant-numeric: tabular-nums; min-width: 4.6em; color: var(--screen-dim); font-weight: 400; }
-@media (max-width: 760px) { .monitor { grid-template-columns: minmax(0, 1fr); } }
-
-/* Transport */
-.transport { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-button {
-  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
-  border-radius: 4px; padding: 7px 14px; cursor: pointer; min-height: 38px;
-}
-button:hover { border-color: var(--accent); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-#play { font-family: var(--display); font-weight: 600; font-size: 19px; letter-spacing: 0.08em; text-transform: uppercase; min-width: 104px; background: var(--accent); border-color: var(--accent); color: var(--bg); }
-.group { display: flex; gap: 4px; }
-#scrub { flex: 1 1 220px; min-width: 0; accent-color: var(--accent); }
-#clock { font-family: var(--display); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 9.5em; }
-
-/* Lap ladder */
-.ladder { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.ladder-wrap { overflow-x: auto; }
-.ladder th {
-  text-align: left; font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: 0.12em;
-  text-transform: uppercase; color: var(--muted); padding: 4px 10px 6px 0; border-bottom: 1px solid var(--line);
-}
-.ladder td { padding: 0 10px 0 0; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
-.ladder td.focus { white-space: normal; min-width: 12em; color: var(--muted); }
-.ladder tr.now td { background: var(--panel); }
-.ladder tr.now td.focus { color: var(--ink); }
-.ladder button { border: 0; background: none; padding: 8px 0; min-height: 0; font-weight: 600; color: var(--accent); }
-.ladder .time { font-family: var(--display); font-size: 21px; font-weight: 600; }
-.gap { display: flex; align-items: center; gap: 8px; min-width: 150px; }
-.gap i { display: block; height: 8px; background: var(--brake); border-radius: 1px; }
-.gap.ahead i { background: var(--throttle); }
-.gap span { color: var(--muted); font-size: 14px; }
-.ladder tr.teacher .time, .ladder tr.teacher td { color: var(--muted); }
-
-.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 28px; }
-.notes p { margin: 4px 0 0; color: var(--muted); max-width: 46ch; }
-.notes strong { color: var(--ink); font-weight: 600; }
 </style>
-
-<main class="wrap">
+</head>
+<body>
+<main>
   <header>
-    <h1>PaceCoach <span>replay</span></h1>
-    <p class="lede" id="lede">A simulated learner drives twenty laps while the real PaceCoach code coaches them: one corner at a time up to the teacher's pace, then past it towards what the car can really do. The overlay and every spoken line are the app's own output.</p>
+    <div class="row">
+      <h1>
+        <svg width="37" height="24" viewBox="0 0 37 24" fill="currentColor" aria-hidden="true">
+          <path d="M8 2h7L7 22H0zm11 0h7l-8 20h-7zm11 0h7l-8 20h-7z"/>
+        </svg>
+        PaceCoach
+      </h1>
+      <div class="mode" id="mode">Replay</div>
+    </div>
+    <dl>
+      <div><dt>Circuit</dt><dd id="distance"></dd></div>
+      <div><dt>Laps</dt><dd id="lapCount"></dd></div>
+      <div><dt id="refName">Reference</dt><dd id="reference"></dd></div>
+      <div><dt>Best lap</dt><dd id="best" class="accent"></dd></div>
+    </dl>
   </header>
-
-  <section class="monitor" aria-label="Replay">
-    <div class="pane">
-      <div class="pane-label"><span>Track view (drawn by this page)</span><span id="speed">0 km/h</span></div>
-      <canvas id="scene" role="img" aria-label="Top-down view of the car on the track, with the teacher's car as a ghost"></canvas>
+  <noscript>Enable JavaScript to play this offline session.</noscript>
+  <section class="panel" id="player" aria-label="Session replay">
+    <div class="monitor">
+      <div class="track">
+        <canvas id="scene" role="img" aria-label="Top-down reconstruction. The yellow car is the driver."></canvas>
+        <div class="split"><span id="turn"></span><span id="delta"></span></div>
+        <div class="readout"><span id="speed"></span><span class="label">km/h</span></div>
+      </div>
+      <div class="console">
+        <div class="split"><h2 class="label">Coach HUD</h2><span class="label" id="version"></span></div>
+        <canvas id="hud" role="img" aria-label="PaceCoach in-game overlay"></canvas>
+        <div id="compare" aria-label="Approximate speed at each point in the turn">
+          <span class="label" id="compareTurn"></span>
+          <span class="label">Entry</span><span class="label">Apex</span><span class="label">Exit</span>
+          <span class="label" id="driver"></span>
+          <span id="entry"></span><span id="apex"></span><span id="exit"></span>
+          <span class="label" id="compareRef"></span>
+          <span class="reference" id="entryRef"></span><span class="reference" id="apexRef"></span><span class="reference" id="exitRef"></span>
+        </div>
+        <div class="radio">
+          <svg width="21" height="22" viewBox="0 0 21 22" fill="none" stroke="currentColor" stroke-width="2" aria-label="Radio"><path d="M2 9v4m4-8v12M10 1v20m4-15v10m4-8v6"/></svg>
+          <button type="button" id="caption" title="Replay this call"></button>
+        </div>
+      </div>
     </div>
-    <div class="pane">
-      <div class="pane-label"><span>PaceCoach HUD (the app's output)</span><span id="delta"></span></div>
-      <canvas id="hud" role="img" aria-label="The PaceCoach overlay as the app draws it"></canvas>
-      <div class="pane-label"><span>Spoken</span></div>
-      <ol class="radio" id="radio" aria-live="off"></ol>
+    <div class="controls" role="group" aria-label="Playback">
+      <button type="button" id="play" aria-keyshortcuts="Space">
+        <svg class="start" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1l12 7-12 7z"/></svg>
+        <svg class="pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1h4v14H2zm8 0h4v14h-4z"/></svg>
+        <span>Play</span>
+      </button>
+      <select id="lap" aria-label="Jump to the same point on another lap"></select>
+      <div><span id="clock"></span><span id="lapLength"></span></div>
+      <div class="group" role="group" aria-label="Playback speed and audio">
+        <button type="button" class="rate" data-rate="0.5" aria-pressed="false">½×</button>
+        <button type="button" class="rate" data-rate="1" aria-pressed="true">1×</button>
+        <button type="button" class="rate" data-rate="3" aria-pressed="false">3×</button>
+        <button type="button" class="rate" data-rate="8" aria-pressed="false">8×</button>
+        <button type="button" id="sound" aria-keyshortcuts="M" aria-pressed="true">Voice on</button>
+      </div>
+    </div>
+    <div class="timeline">
+      <div class="legend">
+        <span class="brake" id="brake">Brake</span>
+        <span class="gas" id="gas">Throttle</span>
+        <span class="ref" id="refLegend"></span>
+      </div>
+      <div class="graph">
+        <canvas id="trace" aria-hidden="true"></canvas>
+        <div id="cursor"></div>
+        <input id="scrub" type="range" min="0" max="1" value="0" step="0.001" aria-label="Position on this lap">
+      </div>
+    </div>
+    <div class="turns" id="navigator">
+      <span class="label">Jump to</span>
+      <div id="turns" role="group" aria-label="Jump to the approach to a corner"></div>
+      <button type="button" id="loop" aria-pressed="false" aria-keyshortcuts="L">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 10V8a3 3 0 013-3h12m-4-4 4 4-4 4m5 1v2a3 3 0 01-3 3H3m4 4-4-4 4-4"/></svg>
+        <span>Loop</span>
+      </button>
+    </div>
+    <div class="summary">
+      <h2 class="label" id="focusTitle"></h2>
+      <p id="advice"></p>
+      <div class="group">
+        <button type="button" id="watch"></button>
+        <button type="button" id="retry">Next attempt →</button>
+      </div>
     </div>
   </section>
-
-  <section class="transport" aria-label="Playback controls">
-    <button id="play" type="button">Play</button>
-    <div class="group" role="group" aria-label="Speed">
-      <button type="button" class="rate" data-rate="1" aria-pressed="true">1x</button>
-      <button type="button" class="rate" data-rate="3" aria-pressed="false">3x</button>
-      <button type="button" class="rate" data-rate="8" aria-pressed="false">8x</button>
+  <section class="results" aria-labelledby="timing">
+    <div class="split">
+      <h2 id="timing">Lap by lap</h2>
+      <p class="hint">Select a lap to replay it from the start, or a cue to see that corner.</p>
     </div>
-    <button id="sound" type="button" aria-pressed="true">Voice on</button>
-    <input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the session">
-    <span id="clock">Lap 1  0:00.0</span>
-  </section>
-
-  <section>
-    <h2>Lap by lap</h2>
-    <div class="ladder-wrap">
-      <table class="ladder">
-        <thead><tr><th>Lap</th><th>Time</th><th>Against the teacher</th><th>Level</th><th>What the coach asked for next</th></tr></thead>
+    <div class="panel">
+      <table>
+        <thead><tr><th>Lap</th><th>Time</th><th id="against">Gap</th><th>Level</th><th>Next focus</th></tr></thead>
         <tbody id="ladder"></tbody>
       </table>
     </div>
   </section>
-
-  <section class="notes">
-    <div>
-      <h2>The driver</h2>
-      <p id="note-driver">A <strong>simulation</strong>, not a person: a learner who brakes far too early for the hairpin, creeps through turn 2, takes the wrong side of the road into the chicane and coasts out of turn 6. After each lap they do what the coach asked in the focus corner, and nothing else. Once nothing is being lost, the coach says "find the limit" and they use a little more of the car there.</p>
-    </div>
-    <div>
-      <h2>The coach</h2>
-      <p id="note-coach">The <strong>actual app code</strong>, version <span id="version"></span>, running outside the game against a stand-in for it. Each drawing call the HUD made was recorded as it happened and is replayed here; the voice clips are the ones the game plays.</p>
-    </div>
-    <div>
-      <h2>What it is not</h2>
-      <p id="note-not">Game footage, or proof about a human driver. The track is a 1.9 km test circuit made for the app's automated tests, and fonts differ from the game's. Red on the line is where the teacher brakes, green where it is flat out.</p>
-    </div>
-  </section>
+  <details>
+    <summary>How to read this replay</summary>
+    <p id="source"></p>
+    <p id="guide"></p>
+    <p>Entry, apex and exit show the nearest recorded speeds at the three points PaceCoach identified on that turn. Compare the exit after a change. A higher entry speed can still leave you slower on the straight.</p>
+    <p id="limit"></p>
+    <p>Use the lap selector to compare the same point on another lap. Drag across the pedal traces to scrub, tap a turn to cue the approach, or loop it to study the exit. Select the radio caption to hear that call again at normal speed.</p>
+  </details>
+  <details>
+    <summary>Keyboard controls</summary>
+    <p><kbd>Space</kbd> Play or pause · <kbd>←</kbd> <kbd>→</kbd> Skip two seconds · Add <kbd>Shift</kbd> to step one frame</p>
+    <p><kbd>L</kbd> Loop this turn · <kbd>M</kbd> Toggle voice at normal speed · <kbd>[</kbd> <kbd>]</kbd> Previous or next lap at the same spot</p>
+  </details>
 </main>
-
 <script>
 const R = /*REPLAY*/null;
 const AUDIO = /*AUDIO*/null;
 (function () {
-  if (!R) return;
-  const F = R.frames, CALLS = R.calls, PAL = R.palette;
-  const T = 0, LAP = 1, LT = 2, X = 3, Z = 4, H = 5, GX = 6, GZ = 7, V = 8, GAS = 9, BRK = 10, D = 14, DRAW = 15;
-  const END = F[F.length - 1][T];
+  'use strict';
   const $ = (id) => document.getElementById(id);
-  const scene = $('scene'), hud = $('hud');
-  const sctx = scene.getContext('2d'), hctx = hud.getContext('2d');
+  if (!R) {
+    $('player').textContent = 'Build a replay with tools/make_replay.sh to load a session.';
+    return;
+  }
+  const F = R.frames, CALLS = R.calls, PAL = R.palette;
+  const T = 0, LAP = 1, LT = 2, X = 3, Z = 4, H = 5, GX = 6, GZ = 7, V = 8, GAS = 9, BRK = 10;
+  const REF_V = 11, REF_GAS = 12, REF_BRK = 13, D = 14, DRAW = 15, POS = 16;
+  const scene = $('scene'), hud = $('hud'), trace = $('trace');
+  const sctx = scene.getContext('2d'), hctx = hud.getContext('2d'), chart = trace.getContext('2d');
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
+  const brake = css('--brake'), gas = css('--gas'), yellow = css('--yellow');
   // Track geometry: centre line, edges, and the teacher's pedals along it.
   const N = R.track.length / 2;
   const cx = new Float32Array(N), cz = new Float32Array(N), nx = new Float32Array(N), nz = new Float32Array(N);
@@ -199,20 +321,50 @@ const AUDIO = /*AUDIO*/null;
     minZ = Math.min(minZ, cz[i]); maxZ = Math.max(maxZ, cz[i]);
   }
 
-  // State ---------------------------------------------------------------------
-  let t = 4.6, playing = false, rate = 1, voice = true, lastStamp = 0, sayPtr = 0, nearIdx = 0;
-  const clips = {};
-  const radio = [];
+  // Only completed laps have timing rows. The recorder also ran a few frames
+  // past the line to let the app settle the last one. Don't play a phantom lap.
+  const laps = R.laps, corners = R.corners;
+  for (let i = 0; i < F.length; i++) {
+    const lap = laps[F[i][LAP] - 1];
+    if (!lap) break;
+    if (lap.first === undefined) lap.first = i;
+    lap.last = i;
+  }
+  const last = laps[laps.length - 1].last, END = F[last][T];
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const pad = (n) => String(n).padStart(2, '0');
+  const lapTime = (ms) => Math.floor(ms / 60000) + ':' + pad(Math.floor(ms / 1000) % 60) + '.' + String(ms % 1000).padStart(3, '0');
+  const gap = (ms) => (ms < 0 ? '−' : ms > 0 ? '+' : '') + Math.abs(ms / 1000).toFixed(3);
+  const gain = (ms) => ms < 0 ? 'gain' : ms > 0 ? 'loss' : '';
 
-  function frameAt(time) {
-    let lo = 0, hi = F.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (F[mid][T] <= time) lo = mid; else hi = mid - 1; }
+  function findFrame(key, value, lo, hi) {
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (F[mid][key] <= value) lo = mid; else hi = mid - 1;
+    }
     return lo;
   }
-  function lapTime(ms) {
-    const m = Math.floor(ms / 60000), s = (ms - m * 60000) / 1000;
-    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+  function frameAt(time) { return findFrame(T, time, 0, last); }
+  function atPosition(lap, pos) {
+    const i = findFrame(POS, pos, lap.first, lap.last);
+    return i < lap.last && pos - F[i][POS] > F[i + 1][POS] - pos ? F[i + 1] : F[i];
   }
+
+  // A chapter starts before turn-in and ends after the exit. Clamp it to
+  // this lap, including when a corner straddles the timing line.
+  for (const lap of laps) {
+    lap.chapters = corners.map((corner, k) => {
+      const entry = corner.from / N, exit = (corner.to + 1) / N;
+      const start = atPosition(lap, entry > corner.pos + 1e-6 ? 0 : entry)[T] - 3;
+      const end = atPosition(lap, exit < corner.pos - 1e-6 ? 1 : exit)[T] + 2;
+      return { k, corner, start: Math.max(F[lap.first][T], start), end: Math.min(F[lap.last][T], end) };
+    });
+  }
+  let t = 0, playing = false, rate = 1, voice = !!AUDIO && Object.keys(AUDIO).length > 0;
+  let previousStamp = 0, request = 0, sayPtr = 0, activeClip = null;
+  let currentLap, currentTurn, pinned = null, looping = false;
+  const clips = new Map();
+
   function fit(canvas, ctx) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -223,8 +375,11 @@ const AUDIO = /*AUDIO*/null;
     return [w, h];
   }
 
-  // The HUD: replay the app's drawing calls ------------------------------------
-  const HUD_FONT = '"Barlow", "Segoe UI", system-ui, sans-serif';
+  // Keep the viewport steady as cards appear. Reserve the tallest recorded
+  // layout without wasting space on rows that never appeared in this session.
+  const usedHeight = CALLS.reduce((h, c) => c[0] === 'r' ? Math.max(h, c[4]) : h, 0);
+  hud.style.aspectRatio = R.hud[0] + ' / ' + Math.min(R.hud[1], Math.max(140, usedHeight + 2));
+  const HUD_FONT = '"Segoe UI", Arial, sans-serif';
   function rounded(ctx, x0, y0, x1, y1, r) {
     const w = x1 - x0, h = y1 - y0;
     r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -237,8 +392,9 @@ const AUDIO = /*AUDIO*/null;
     hctx.clearRect(0, 0, w, h);
     const k = w / R.hud[0];
     hctx.save();
-    hctx.scale(k, k);
+    hctx.scale(k, k); hctx.lineJoin = 'round';
     hctx.textBaseline = 'top';
+    const labels = [];
     for (const run of frame[DRAW]) for (const id of R.runs[run]) {
       const c = CALLS[id];
       switch (c[0]) {
@@ -247,6 +403,7 @@ const AUDIO = /*AUDIO*/null;
           hctx.beginPath(); hctx.moveTo(c[1], c[2]); hctx.lineTo(c[3], c[4]); hctx.stroke(); break;
         case 'c': hctx.fillStyle = PAL[c[4]]; hctx.beginPath(); hctx.arc(c[1], c[2], c[3], 0, 6.2832); hctx.fill(); break;
         case 't': case 'tr': case 'tc':
+          labels.push(c[1]);
           hctx.fillStyle = PAL[c[5]];
           hctx.font = (c[2] >= 26 ? '600 ' : '500 ') + c[2] + 'px ' + HUD_FONT;
           hctx.textAlign = c[0] === 'tr' ? 'right' : (c[0] === 'tc' ? 'center' : 'left');
@@ -260,219 +417,445 @@ const AUDIO = /*AUDIO*/null;
       }
     }
     hctx.restore();
+    hud.setAttribute('aria-label', labels.join(' · '));
   }
 
-  // The scene: a follow camera above the car -------------------------------------
-  const SEV = { hairpin: '#ff4038', tight: '#ff9420', medium: '#ffdb33', fast: '#4de666', kink: '#59ccff' };
+  // Follow camera. World-anchored grid marks give a sense of rotation and
+  // speed even on a long straight. The road and kerbs are schematic.
+  const mod = (i) => (i % N + N) % N;
+  const kerb = new Int8Array(N);
+  for (const c of corners) {
+    for (let j = c.from; j <= (c.to < c.from ? c.to + N : c.to); j++) {
+      kerb[mod(j)] = c.dir === 'left' ? 1 : -1;
+    }
+  }
   function drawScene(a, b, u) {
-    const [w, h] = fit(scene, sctx);
-    const x = a[X] + (b[X] - a[X]) * u, z = a[Z] + (b[Z] - a[Z]) * u;
-    let dh = b[H] - a[H];
-    if (dh > Math.PI) dh -= 2 * Math.PI; else if (dh < -Math.PI) dh += 2 * Math.PI;
-    const head = a[H] + dh * u;
-    const gx = a[GX] + (b[GX] - a[GX]) * u, gz = a[GZ] + (b[GZ] - a[GZ]) * u;
-    const scale = w / 84, ox = w / 2, oy = h * 0.72;
+    const [w, h] = fit(scene, sctx), ctx = sctx;
+    const mix = (k) => a[k] + (b[k] - a[k]) * u;
+    const x = mix(X), z = mix(Z), gx = mix(GX), gz = mix(GZ);
+    const dh = b[H] - a[H], head = a[H] + Math.atan2(Math.sin(dh), Math.cos(dh)) * u;
+    const scale = Math.min(w / 67, h / 46), ox = w / 2, oy = h * 0.68;
     const fx = Math.cos(head), fz = Math.sin(head);
     const px = (wx, wz) => ox + ((wx - x) * fz - (wz - z) * fx) * scale;
     const py = (wx, wz) => oy - ((wx - x) * fx + (wz - z) * fz) * scale;
-
-    sctx.fillStyle = '#26302a';
-    sctx.fillRect(0, 0, w, h);
-
-    // nearest track point, searched outward from where the car was last
-    let best = nearIdx, bestD = Infinity;
-    for (let k = -40; k <= 40; k++) {
-      const i = (nearIdx + k + N) % N, d = (cx[i] - x) ** 2 + (cz[i] - z) ** 2;
-      if (d < bestD) { bestD = d; best = i; }
+    ctx.fillStyle = '#1c2528';
+    ctx.fillRect(0, 0, w, h);
+    ctx.beginPath();
+    for (let i = Math.floor(x / 8) * 8 - 56; i <= x + 56; i += 8) {
+      ctx.moveTo(px(i, z - 56), py(i, z - 56)); ctx.lineTo(px(i, z + 56), py(i, z + 56));
     }
-    if (bestD > 2500) { for (let i = 0; i < N; i++) { const d = (cx[i] - x) ** 2 + (cz[i] - z) ** 2; if (d < bestD) { bestD = d; best = i; } } }
-    nearIdx = best;
-    const from = best - 30, to = best + 78;
-
-    // road
-    sctx.beginPath();
-    for (let j = from; j <= to; j++) { const i = (j + N) % N; const X1 = cx[i] + nx[i] * HALF, Z1 = cz[i] + nz[i] * HALF; if (j === from) sctx.moveTo(px(X1, Z1), py(X1, Z1)); else sctx.lineTo(px(X1, Z1), py(X1, Z1)); }
-    for (let j = to; j >= from; j--) { const i = (j + N) % N; const X1 = cx[i] - nx[i] * HALF, Z1 = cz[i] - nz[i] * HALF; sctx.lineTo(px(X1, Z1), py(X1, Z1)); }
-    sctx.closePath();
-    sctx.fillStyle = '#3a423f';
-    sctx.fill();
-    sctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    sctx.lineWidth = 1.5;
-    sctx.stroke();
-
-    // the teacher's line: red where it brakes, green where it is flat out
-    sctx.lineWidth = Math.max(2, scale * 0.6);
-    sctx.lineCap = 'butt';
-    for (let j = from; j < to; j++) {
-      const i = (j + N) % N, n2 = (i + 1) % N, zc = R.zone[i];
-      sctx.strokeStyle = zc === 'b' ? 'rgba(255,70,60,0.95)' : (zc === 'g' ? 'rgba(77,214,110,0.55)' : 'rgba(255,255,255,0.35)');
-      sctx.beginPath(); sctx.moveTo(px(cx[i], cz[i]), py(cx[i], cz[i])); sctx.lineTo(px(cx[n2], cz[n2]), py(cx[n2], cz[n2])); sctx.stroke();
+    for (let i = Math.floor(z / 8) * 8 - 56; i <= z + 56; i += 8) {
+      ctx.moveTo(px(x - 56, i), py(x - 56, i)); ctx.lineTo(px(x + 56, i), py(x + 56, i));
     }
-    // start line
-    { const X1 = cx[0] + nx[0] * HALF, Z1 = cz[0] + nz[0] * HALF, X2 = cx[0] - nx[0] * HALF, Z2 = cz[0] - nz[0] * HALF;
-      sctx.strokeStyle = '#ffffff'; sctx.lineWidth = 3; sctx.setLineDash([5, 5]);
-      sctx.beginPath(); sctx.moveTo(px(X1, Z1), py(X1, Z1)); sctx.lineTo(px(X2, Z2), py(X2, Z2)); sctx.stroke(); sctx.setLineDash([]); }
+    ctx.lineWidth = 1; ctx.strokeStyle = '#ffffff0d'; ctx.stroke();
 
-    // corner names at the apex, on the outside of the road
-    sctx.font = '600 15px "Barlow Condensed", "Arial Narrow", sans-serif';
-    sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
-    for (const c of R.corners) {
-      let i = 0, bd = Infinity;
-      for (let k = c.from; k <= c.to; k++) { const q = (k + N) % N, d = (cx[q] - c.x) ** 2 + (cz[q] - c.z) ** 2; if (d < bd) { bd = d; i = q; } }
-      const side = c.dir === 'left' ? -1 : 1;
-      const X1 = c.x + nx[i] * side * (HALF + 7), Z1 = c.z + nz[i] * side * (HALF + 7);
-      const sx = px(X1, Z1), sy = py(X1, Z1);
-      if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
-      sctx.fillStyle = 'rgba(8,11,10,0.8)'; rounded(sctx, sx - 17, sy - 11, sx + 17, sy + 11, 3); sctx.fill();
-      sctx.fillStyle = SEV[c.sev] || '#fff'; sctx.fillText(c.name, sx, sy + 1);
+    // Position comes from the recording. It is unambiguous at crossings.
+    const near = Math.floor(a[POS] * N);
+    const range = Math.min(Math.ceil(95 * N / R.lengthM), Math.floor(N / 2));
+    function road(offset, colour, lineWidth) {
+      ctx.beginPath();
+      for (let j = near - range; j <= near + range; j++) {
+        const i = mod(j), wx = cx[i] + nx[i] * offset, wz = cz[i] + nz[i] * offset;
+        ctx.lineTo(px(wx, wz), py(wx, wz));
+      }
+      ctx.strokeStyle = colour; ctx.lineWidth = lineWidth * scale;
+      ctx.stroke();
+    }
+    ctx.lineJoin = 'round';
+    road(0, '#12181a', HALF * 2 + 3.8);
+    road(0, '#384548', HALF * 2 + 3.45);
+    road(0, '#ccd0d1', HALF * 2 + 0.34);
+    road(0, '#43494e', HALF * 2);
+    for (const side of [-1, 1]) {
+      road(side * 1.1, '#353b4080', 0.65);
+      road(side * 4.9, '#24292e', 0.12);
+    }
+    function segment(i, offset, width, colour) {
+      const j = (i + 1) % N;
+      const ax = cx[i] + nx[i] * offset, az = cz[i] + nz[i] * offset;
+      const bx = cx[j] + nx[j] * offset, bz = cz[j] + nz[j] * offset;
+      ctx.strokeStyle = colour; ctx.lineWidth = width * scale;
+      ctx.beginPath(); ctx.moveTo(px(ax, az), py(ax, az)); ctx.lineTo(px(bx, bz), py(bx, bz)); ctx.stroke();
+    }
+    for (let j = near - range; j < near + range; j++) {
+      const i = mod(j);
+      if (kerb[i]) segment(i, kerb[i] * (HALF + 0.77), 1.1, i % 2 ? '#f4634f' : '#f1f0eb');
+      if (R.refName) segment(i, 0, 0.42, R.zone[i] === 'b' ? brake : R.zone[i] === 'g' ? gas : '#a0a9b0');
+    }
+    if (near < range || near >= N - range) {
+      ctx.strokeStyle = '#eee'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      for (const side of [-1, 1]) {
+        const wx = cx[0] + nx[0] * HALF * side, wz = cz[0] + nz[0] * HALF * side;
+        ctx.lineTo(px(wx, wz), py(wx, wz));
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const c of corners) {
+      const i = mod(Math.round(c.pos * N)), offset = (c.dir === 'left' ? -1 : 1) * (HALF + 5.5);
+      const wx = c.x + nx[i] * offset, wz = c.z + nz[i] * offset;
+      const sx = px(wx, wz), sy = py(wx, wz);
+      if (sx < -20 || sx > w + 20 || sy < -20 || sy > h + 20) continue;
+      ctx.fillStyle = '#101214'; rounded(ctx, sx - 18, sy - 12, sx + 18, sy + 12, 3); ctx.fill();
+      ctx.fillStyle = yellow; ctx.fillText(c.name, sx, sy + 1);
     }
 
-    // cars
-    function car(wx, wz, angle, fill, stroke, braking) {
-      const L = Math.max(13, 4.4 * scale), W = Math.max(6, 1.9 * scale);
-      sctx.save();
-      sctx.translate(px(wx, wz), py(wx, wz));
-      sctx.rotate(head - angle);
-      rounded(sctx, -W / 2, -L / 2, W / 2, L / 2, W * 0.3);
-      if (fill) { sctx.fillStyle = fill; sctx.fill(); }
-      sctx.strokeStyle = stroke; sctx.lineWidth = 1.5; sctx.stroke();
-      if (braking) { sctx.fillStyle = '#ff3b30'; sctx.fillRect(-W / 2, L / 2 - 3, W, 3); }
-      sctx.restore();
+    function car(wx, wz, angle, ghost) {
+      const size = Math.max(0.65, scale / 10);
+      ctx.save();
+      ctx.translate(px(wx, wz), py(wx, wz));
+      ctx.rotate(head - angle); ctx.scale(size, size);
+      ctx.fillStyle = ghost ? '#ffffff28' : '#08090b';
+      ctx.strokeStyle = ghost ? '#fff' : '#0b0c0e';
+      ctx.lineWidth = 1.5;
+      rounded(ctx, -10, -22, 10, 22, 5); ctx.fill(); ctx.stroke();
+      if (!ghost) {
+        ctx.fillStyle = yellow; rounded(ctx, -9, -21, 9, 21, 5); ctx.fill();
+        ctx.fillStyle = '#1a2127'; rounded(ctx, -7, -11, 7, 13, 4); ctx.fill();
+        ctx.fillStyle = yellow; ctx.fillRect(-6, -4, 12, 10); ctx.fillRect(-12, -6, 24, 2);
+        ctx.fillStyle = '#fafaf9';
+        ctx.fillRect(-7, -19, 4, 2); ctx.fillRect(3, -19, 4, 2);
+        ctx.fillStyle = '#101113'; ctx.fillRect(-11, 14, 22, 3);
+        ctx.fillStyle = a[BRK] > 0.1 ? '#ff372a' : '#6a221e';
+        ctx.fillRect(-8, 18, 5, 3); ctx.fillRect(3, 18, 5, 3);
+      }
+      ctx.restore();
     }
-    let gi = 0, gd = Infinity;
-    for (let i = 0; i < N; i += 2) { const d = (cx[i] - gx) ** 2 + (cz[i] - gz) ** 2; if (d < gd) { gd = d; gi = i; } }
-    car(gx, gz, Math.atan2(nx[gi] * -1, nz[gi]) , null, 'rgba(255,255,255,0.8)', false);
-    car(x, z, head, '#f4f7f5', '#0b0e0d', a[BRK] > 0.1);
+    if (R.refName) {
+      const angle = Math.atan2(b[GZ] - a[GZ], b[GX] - a[GX]);
+      car(gx, gz, a === b || (a[GX] === b[GX] && a[GZ] === b[GZ]) ? head : angle, true);
+    }
+    car(x, z, head, false);
 
-    // whole-track inset, top right
-    const mw = Math.min(150, w * 0.3), mh = mw * (maxZ - minZ + 60) / (maxX - minX + 60);
-    const mx0 = w - mw - 10, my0 = 10, ms = mw / (maxX - minX + 60);
-    const mpx = (wx) => mx0 + (wx - minX + 30) * ms, mpy = (wz) => my0 + mh - (wz - minZ + 30) * ms;
-    sctx.fillStyle = 'rgba(8,11,10,0.62)'; rounded(sctx, mx0 - 4, my0 - 4, mx0 + mw + 4, my0 + mh + 4, 4); sctx.fill();
-    sctx.strokeStyle = 'rgba(255,255,255,0.7)'; sctx.lineWidth = 1.5; sctx.beginPath();
-    for (let i = 0; i < N; i += 3) { if (i) sctx.lineTo(mpx(cx[i]), mpy(cz[i])); else sctx.moveTo(mpx(cx[i]), mpy(cz[i])); }
-    sctx.closePath(); sctx.stroke();
-    sctx.strokeStyle = '#fff'; sctx.beginPath(); sctx.arc(mpx(gx), mpy(gz), 3, 0, 6.2832); sctx.stroke();
-    sctx.fillStyle = '#59ccff'; sctx.beginPath(); sctx.arc(mpx(x), mpy(z), 3.5, 0, 6.2832); sctx.fill();
-
-    // pedals, bottom left: brake and throttle
-    const bw = 9, bh = Math.min(70, h * 0.22), bx = 12, by = h - 12 - bh;
-    sctx.fillStyle = 'rgba(8,11,10,0.62)'; rounded(sctx, bx - 5, by - 5, bx + bw * 2 + 9, by + bh + 5, 4); sctx.fill();
-    sctx.fillStyle = 'rgba(255,255,255,0.16)'; sctx.fillRect(bx, by, bw, bh); sctx.fillRect(bx + bw + 4, by, bw, bh);
-    sctx.fillStyle = '#ff4038'; sctx.fillRect(bx, by + bh * (1 - a[BRK]), bw, bh * a[BRK]);
-    sctx.fillStyle = '#4de666'; sctx.fillRect(bx + bw + 4, by + bh * (1 - a[GAS]), bw, bh * a[GAS]);
+    // Overview, scaled on both axes to fit narrow and tall circuits.
+    const mw = Math.min(163, w * .28), mh = Math.min(104, h * .26);
+    const ms = Math.min((mw - 20) / (maxX - minX || 1), (mh - 20) / (maxZ - minZ || 1));
+    const mx = (wx) => w - mw / 2 - 12 + (wx - (maxX + minX) / 2) * ms;
+    const my = (wz) => h - mh / 2 - 12 - (wz - (maxZ + minZ) / 2) * ms;
+    ctx.fillStyle = '#0c1012bb'; rounded(ctx, w - mw - 12, h - mh - 12, w - 12, h - 12, 5); ctx.fill();
+    ctx.strokeStyle = '#b3bdc3'; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.moveTo(mx(cx[0]), my(cz[0]));
+    for (let i = 2; i < N; i += 2) ctx.lineTo(mx(cx[i]), my(cz[i]));
+    ctx.closePath(); ctx.stroke();
+    if (R.refName) {
+      ctx.strokeStyle = 'white'; ctx.beginPath(); ctx.arc(mx(gx), my(gz), 4, 0, 2 * Math.PI); ctx.stroke();
+    }
+    ctx.fillStyle = yellow; ctx.beginPath(); ctx.arc(mx(x), my(z), 4.5, 0, 2 * Math.PI); ctx.fill();
   }
 
-  // Captions, clock, ladder ------------------------------------------------------
-  function showRadio() {
-    const el = $('radio');
-    el.textContent = '';
-    for (let i = radio.length - 1; i >= Math.max(0, radio.length - 4); i--) {
-      const li = document.createElement('li'), tm = document.createElement('time');
-      tm.textContent = radio[i].stamp; li.append(tm, document.createTextNode(radio[i].text)); el.append(li);
+  // Two lanes, drawn once per lap. Compare pressure at the same track
+  // position rather than at the same time (which drifts as laps diverge).
+  function drawTrace(lap) {
+    const [w, h] = fit(trace, chart), lane = (h - 23) / 2;
+    chart.clearRect(0, 0, w, h);
+    chart.font = 'bold 11px monospace'; chart.textAlign = 'center';
+    let prev = -Infinity;
+    for (const c of corners) {
+      const x = c.pos * w;
+      chart.fillStyle = '#303438'; chart.fillRect(x, 17, 1, h - 17);
+      if (x > prev + 26) {
+        chart.fillStyle = '#acb4b8'; chart.fillText(c.name, clamp(x, 10, w - 10), 12); prev = x;
+      }
+    }
+    function channel(index, base, colour, dashed) {
+      chart.beginPath();
+      for (let i = lap.first; i <= lap.last; i++) {
+        const f = F[i];
+        chart.lineTo(f[POS] * w, base - lane * f[index]);
+      }
+      chart.strokeStyle = dashed ? '#e2e8eccc' : colour;
+      chart.lineWidth = dashed ? 1.3 : 1.75;
+      chart.setLineDash(dashed ? [4, 4] : []); chart.stroke();
+      if (!dashed) {
+        chart.lineTo(w, base); chart.lineTo(0, base);
+        chart.fillStyle = colour + '35'; chart.fill();
+      }
+    }
+    channel(BRK, lane + 18, brake, false); channel(GAS, h - 1, gas, false);
+    if (R.refName) {
+      channel(REF_BRK, lane + 18, brake, true); channel(REF_GAS, h - 1, gas, true);
     }
   }
-  function stampFor(time) { const f = F[frameAt(time)]; return 'L' + f[LAP] + ' ' + lapTime(f[LT]); }
-  function seekSays() {
-    radio.length = 0; sayPtr = 0;
-    while (sayPtr < R.says.length && R.says[sayPtr][0] <= t) { radio.push({ stamp: stampFor(R.says[sayPtr][0]), text: R.says[sayPtr][2] }); sayPtr++; }
-    showRadio();
+
+  function buildLadder() {
+    const clean = laps.filter((l) => l.valid);
+    const best = clean.reduce((a, b) => !a || b.ms < a.ms ? b : a, null);
+    $('best').textContent = best ? lapTime(best.ms) : '—';
+    $('against').textContent = R.refName ? 'vs ' + R.refName : 'Gap';
+    const worst = Math.max(...clean.map((l) => Math.abs(l.ms - R.teacherMs)), 1);
+    function button(parent, label, action) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.addEventListener('click', () => {
+        action(); $('play').focus({ preventScroll: true });
+        $('player').scrollIntoView({ block: 'start' });
+      });
+      parent.append(b);
+    }
+    for (const lap of laps) {
+      const option = document.createElement('option');
+      option.value = lap.n; option.textContent = 'Lap ' + pad(lap.n); $('lap').append(option);
+      const tr = document.createElement('tr');
+      const cell = (text, name) => {
+        const td = document.createElement('td');
+        td.textContent = text; td.className = name || '';
+        tr.append(td); return td;
+      };
+      button(cell(''), 'Lap ' + pad(lap.n), () => seek(F[lap.first][T]));
+      const time = cell(lapTime(lap.ms), 'time');
+      if (best === lap) {
+        const tag = document.createElement('small'); tag.textContent = 'BEST'; time.append(tag);
+      }
+      const delta = cell('');
+      if (!lap.valid) delta.textContent = 'Invalid';
+      else if (!R.refName) delta.textContent = '—';
+      else {
+        const ms = lap.ms - R.teacherMs;
+        const bar = document.createElement('div'), fill = document.createElement('i');
+        bar.className = 'gap ' + gain(ms); bar.textContent = gap(ms);
+        fill.style.width = 98 * Math.abs(ms) / worst + 'px'; bar.append(fill); delta.append(bar);
+      }
+      cell(lap.valid ? lap.level || '—' : '—');
+      const focus = cell('');
+      if (lap.turn) button(focus, lap.focus + ' ↗', () => cueTurn(lap, lap.turn - 1));
+      else focus.textContent = '—';
+      $('ladder').append(tr);
+    }
+  }
+
+  function showLap(lap) {
+    currentLap = lap;
+    $('lap').value = lap.n;
+    $('lapLength').textContent = ' / ' + lapTime(lap.ms);
+    for (const [i, row] of Array.from($('ladder').children).entries()) {
+      row.classList.toggle('now', i === lap.n - 1);
+      row.setAttribute('aria-current', i === lap.n - 1 ? 'true' : 'false');
+    }
+    $('focusTitle').textContent = 'After lap ' + pad(lap.n) + (lap.turn ? ' · ' + corners[lap.turn - 1].name : '');
+    $('advice').textContent = lap.advice || (lap.valid
+      ? 'No focus picked. Compare the solid pedal traces across laps using the lap selector.'
+      : 'This lap didn’t count. It’s excluded from your session best.');
+    $('watch').hidden = !lap.turn;
+    $('retry').hidden = !lap.turn || lap.n === laps.length;
+    if (lap.turn) {
+      $('watch').textContent = 'Watch ' + corners[lap.turn - 1].name;
+      $('retry').textContent = 'Same turn · Lap ' + pad(lap.n + 1) + ' →';
+    }
+    drawTrace(lap);
+  }
+  function showTurn(chapter) {
+    currentTurn = chapter;
+    if (!chapter) return;
+    const c = chapter.corner;
+    $('turn').textContent = c.name + ' · ' + c.sev + ' ' + c.dir;
+    $('compareTurn').textContent = c.name + ' · km/h';
+    $('driver').textContent = 'Lap ' + pad(currentLap.n);
+    // At the timing line, leave missing entry or exit speeds blank rather
+    // than borrowing a different attempt from the opposite end of the lap.
+    const entry = c.from / N, exit = c.to / N;
+    function speed(id, pos) {
+      const sample = pos === null ? null : atPosition(currentLap, pos);
+      $(id).textContent = sample ? Math.round(sample[V]) : '—';
+      $(id + 'Ref').textContent = sample && R.refName ? Math.round(sample[REF_V]) : '—';
+    }
+    speed('entry', entry > c.pos + 1e-6 ? null : entry);
+    speed('apex', c.pos);
+    speed('exit', exit < c.pos - 1 / N ? null : exit);
+    $('loop').querySelector('span').textContent = 'Loop ' + c.name;
+    for (const [i, b] of Array.from($('turns').children).entries()) {
+      b.setAttribute('aria-pressed', String(i === chapter.k));
+    }
+  }
+
+  // Time-stamped captions work independently of sound and playback speed.
+  const hasAudio = voice;
+  function showCaption() {
+    const call = R.says[sayPtr - 1], el = $('caption');
+    el.disabled = !call; el.replaceChildren();
+    if (!call) {
+      el.textContent = R.says.length ? 'Waiting for first call' : 'No radio calls recorded';
+      return;
+    }
+    const f = F[frameAt(call[0])], stamp = document.createElement('time');
+    stamp.textContent = 'L' + f[LAP] + ' ' + lapTime(f[LT]).slice(0, -2);
+    el.append(stamp, document.createTextNode(call[2] + ' ↺'));
+  }
+  function silence() {
+    if (activeClip) activeClip.pause();
+    activeClip = null;
+  }
+  function audioLabel() {
+    $('sound').disabled = rate !== 1 || !hasAudio;
+    $('sound').setAttribute('aria-pressed', String(voice && rate === 1));
+    $('sound').textContent = !hasAudio ? 'No audio' : rate !== 1 ? 'Voice at 1×' : voice ? 'Voice on' : 'Voice off';
   }
   function speak(clip) {
-    if (!voice || rate !== 1 || !AUDIO || !AUDIO[clip]) return;
-    try { const au = clips[clip] || (clips[clip] = new Audio(AUDIO[clip])); au.currentTime = 0; const p = au.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
-  }
-  function advanceSays() {
-    let changed = false;
-    while (sayPtr < R.says.length && R.says[sayPtr][0] <= t) {
-      const s = R.says[sayPtr++];
-      radio.push({ stamp: stampFor(s[0]), text: s[2] }); speak(s[1]); changed = true;
-    }
-    if (changed) showRadio();
-  }
-  let ladderLap = 0;
-  function buildLadder() {
-    const body = $('ladder');
-    const worst = Math.max(...R.laps.map((l) => Math.abs(l.ms - R.teacherMs)), 1);
-    const fixedRow = (name, ms, note) => {
-      const tr = document.createElement('tr'); tr.className = 'teacher';
-      tr.innerHTML = '<td></td><td class="time"></td><td></td><td></td><td class="focus"></td>';
-      tr.children[0].textContent = name; tr.children[1].textContent = lapTime(ms); tr.children[4].textContent = note;
-      body.append(tr);
-    };
-    fixedRow(R.refName || 'Teacher', R.teacherMs, R.refName === 'Your best' ? 'The fastest lap in this session' : 'The benchmark: an opponent in the same car');
-    if (R.carMs) fixedRow('The car', R.carMs, 'What this simulated car can really do. The simulation knows it; the app does not.');
-    for (const lap of R.laps) {
-      const tr = document.createElement('tr'); tr.dataset.lap = lap.n;
-      const gap = lap.ms - R.teacherMs;
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Lap ' + lap.n;
-      b.setAttribute('aria-label', 'Jump to lap ' + lap.n);
-      b.addEventListener('click', () => { seek(lap.t0 + 0.05); });
-      const td1 = document.createElement('td'); td1.append(b);
-      const td2 = document.createElement('td'); td2.className = 'time'; td2.textContent = lapTime(lap.ms);
-      const td3 = document.createElement('td'); const g = document.createElement('div'); g.className = gap < 0 ? 'gap ahead' : 'gap';
-      const bar = document.createElement('i'); bar.style.width = Math.max(2, 110 * Math.abs(gap) / worst) + 'px';
-      const lab = document.createElement('span'); lab.textContent = (gap < 0 ? '-' : '+') + Math.abs(gap / 1000).toFixed(2) + ' s'; g.append(bar, lab); td3.append(g);
-      const td5 = document.createElement('td'); td5.textContent = lap.level || '';
-      const td4 = document.createElement('td'); td4.className = 'focus'; td4.textContent = lap.focus || 'A new benchmark: the coach watches a lap first';
-      tr.append(td1, td2, td3, td5, td4); body.append(tr);
-    }
-  }
-  function render() {
-    const i = frameAt(t), a = F[i], b = F[Math.min(i + 1, F.length - 1)];
-    const span = b[T] - a[T];
-    const u = span > 0 ? Math.min(1, Math.max(0, (t - a[T]) / span)) : 0;
-    drawScene(a, b, u);
-    drawHud(a);
-    $('speed').textContent = Math.round(a[V]) + ' km/h';
-    $('delta').textContent = a[D] === null ? '' : ((a[D] >= 0 ? '+' : '-') + Math.abs(a[D] / 1000).toFixed(2) + ' s to the teacher');
-    $('clock').textContent = 'Lap ' + a[LAP] + '  ' + lapTime(a[LT]);
-    if (document.activeElement !== $('scrub')) $('scrub').value = Math.round(t / END * 1000);
-    if (a[LAP] !== ladderLap) {
-      ladderLap = a[LAP];
-      for (const tr of $('ladder').children) tr.classList.toggle('now', Number(tr.dataset.lap) === ladderLap);
-    }
-  }
-  function seek(time) { t = Math.max(0, Math.min(END, time)); seekSays(); render(); }
-  function setPlaying(on) {
-    playing = on;
-    $('play').textContent = on ? 'Pause' : (t >= END ? 'Replay' : 'Play');
-    if (on) { lastStamp = 0; requestAnimationFrame(tick); }
-  }
-  function tick(stamp) {
-    if (!playing) return;
-    const dt = lastStamp ? Math.min(0.1, (stamp - lastStamp) / 1000) : 0;
-    lastStamp = stamp;
-    t += dt * rate;
-    if (t >= END) { t = END; advanceSays(); render(); setPlaying(false); return; }
-    advanceSays(); render();
-    requestAnimationFrame(tick);
-  }
-
-  $('play').addEventListener('click', () => { if (!playing && t >= END) seek(0); setPlaying(!playing); });
-  for (const b of document.querySelectorAll('.rate')) {
-    b.addEventListener('click', () => {
-      rate = Number(b.dataset.rate);
-      for (const o of document.querySelectorAll('.rate')) o.setAttribute('aria-pressed', o === b ? 'true' : 'false');
+    if (!voice || rate !== 1 || !AUDIO[clip]) return;
+    silence();
+    if (!clips.has(clip)) clips.set(clip, new Audio(AUDIO[clip]));
+    activeClip = clips.get(clip);
+    activeClip.currentTime = 0;
+    const promise = activeClip.play();
+    if (promise) promise.catch((err) => {
+      if (err.name !== 'AbortError') { voice = false; audioLabel(); }
     });
   }
-  $('sound').addEventListener('click', () => {
-    voice = !voice;
-    $('sound').setAttribute('aria-pressed', voice ? 'true' : 'false');
-    $('sound').textContent = voice ? 'Voice on' : 'Voice off';
-  });
-  $('scrub').addEventListener('input', () => { seek($('scrub').value / 1000 * END); });
-  if (R.mode === 'real') {
-    $('lede').textContent = 'The last laps of a real session, replayed with what PaceCoach makes of them. The overlay and every spoken line are the app\u2019s own output for these laps.';
-    $('note-driver').textContent = 'A real session: the laps come from the file the app wrote on the gaming PC, sixty samples a second of position, speed, pedals and steering.';
-    $('note-coach').innerHTML = 'The <strong>actual app code</strong>, version <span id="version"></span>, run over those laps again outside the game. It shows what this version says about them, which can differ from what was heard in the car.';
-    $('note-not').textContent = 'Game footage. Lock-ups, slides and track limits are not in the lap file, so tips about those are missing. The track is drawn from the line of the benchmark lap.';
+  function callsTo(time, seeking) {
+    const was = sayPtr;
+    if (seeking) sayPtr = 0;
+    while (sayPtr < R.says.length && R.says[sayPtr][0] <= time) {
+      const call = R.says[sayPtr++];
+      if (!seeking) speak(call[1]);
+    }
+    if (seeking || was !== sayPtr) showCaption();
   }
-  $('version').textContent = R.version;
-  buildLadder();
-  seekSays();
-  render();
-  new ResizeObserver(() => render()).observe(scene);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
+
+  function render() {
+    const i = frameAt(t), a = F[i], lap = laps[a[LAP] - 1];
+    const b = F[Math.min(i + 1, lap.last)];
+    const u = a === b ? 0 : clamp((t - a[T]) / (b[T] - a[T]), 0, 1);
+    if (lap !== currentLap) showLap(lap);
+    if (pinned && (t > pinned.end || t < pinned.start)) pinned = null;
+    const turn = pinned || lap.chapters.find((c) => t <= c.end) || lap.chapters[lap.chapters.length - 1];
+    if (turn !== currentTurn) showTurn(turn);
+    drawScene(a, b, u); drawHud(a);
+    $('speed').textContent = Math.round(a[V]);
+    $('delta').hidden = lap.valid && !R.refName;
+    $('delta').textContent = !lap.valid ? 'Invalid lap' : a[D] === null ? '' : gap(a[D]) + ' s · ' + R.refName;
+    $('delta').dataset.gain = lap.valid && a[D] ? a[D] < 0 ? 'yes' : 'no' : '';
+    $('clock').textContent = lapTime(Math.round(a[LT] + (b[LT] - a[LT]) * u));
+    $('brake').textContent = 'Brake ' + Math.round(100 * a[BRK]) + '%';
+    $('gas').textContent = 'Throttle ' + Math.round(100 * a[GAS]) + '%';
+    const pos = a[POS] + (b[POS] - a[POS]) * u;
+    $('cursor').style.left = (pos * 100) + '%';
+    $('scrub').value = pos;
+    $('scrub').setAttribute('aria-valuetext', 'Lap ' + lap.n + ', ' + $('clock').textContent + ', ' + $('turn').textContent);
+  }
+  function playLabel() {
+    const label = playing ? 'Pause' : t >= END ? 'Replay' : 'Play';
+    $('play').dataset.playing = String(playing);
+    $('play').setAttribute('aria-label', label);
+    $('play').querySelector('span').textContent = label;
+  }
+  function setPlaying(on) {
+    playing = on; playLabel(); previousStamp = 0;
+    cancelAnimationFrame(request);
+    if (on) request = requestAnimationFrame(tick);
+    else silence();
+  }
+  function seek(time, chapter = null, repeat = false) {
+    silence(); previousStamp = 0;
+    t = clamp(time, 0, END); pinned = chapter; looping = repeat;
+    $('loop').setAttribute('aria-pressed', String(looping));
+    callsTo(t, true); render(); playLabel();
+  }
+  function tick(stamp) {
+    const dt = previousStamp ? Math.min(0.1, (stamp - previousStamp) / 1000) : 0;
+    previousStamp = stamp; t += dt * rate;
+    if (looping && pinned && t >= pinned.end) {
+      seek(pinned.start, pinned, true);
+    } else {
+      t = Math.min(t, END); callsTo(t, false); render();
+      if (t >= END) { setPlaying(false); return; }
+    }
+    request = requestAnimationFrame(tick);
+  }
+  function cueTurn(lap, k) {
+    const chapter = lap.chapters[k];
+    seek(chapter.start, chapter, looping);
+  }
+  function changeLap(n) {
+    const lap = laps[n - 1];
+    if (!lap || currentLap === lap) return;
+    const next = atPosition(lap, F[frameAt(t)][POS]);
+    const chapter = pinned && lap.chapters[pinned.k];
+    if (chapter && looping) seek(clamp(next[T], chapter.start, chapter.end), chapter, true);
+    else seek(next[T], chapter);
+  }
+  function setRate(value) {
+    rate = value; silence(); audioLabel();
+    for (const b of document.querySelectorAll('.rate')) b.setAttribute('aria-pressed', String(Number(b.dataset.rate) === rate));
+  }
+  $('play').addEventListener('click', () => {
+    if (!playing && t >= END) seek(0);
+    setPlaying(!playing);
+  });
+  for (const b of document.querySelectorAll('.rate')) b.addEventListener('click', () => setRate(Number(b.dataset.rate)));
+  $('sound').addEventListener('click', () => { voice = !voice; silence(); audioLabel(); });
+  $('caption').addEventListener('click', () => {
+    const call = R.says[sayPtr - 1];
+    if (!call) return;
+    voice = hasAudio; setRate(1); seek(Math.max(0, call[0] - .35)); setPlaying(true);
+  });
+  $('lap').addEventListener('change', () => changeLap(Number($('lap').value)));
+  $('loop').addEventListener('click', () => {
+    if (!currentTurn) return;
+    if (looping) seek(t, currentTurn);
+    else { seek(currentTurn.start, currentTurn, true); setPlaying(true); }
+  });
+  $('watch').addEventListener('click', () => {
+    cueTurn(currentLap, currentLap.turn - 1); setPlaying(true);
+  });
+  $('retry').addEventListener('click', () => {
+    cueTurn(laps[currentLap.n], currentLap.turn - 1); setPlaying(true);
+  });
+  $('scrub').addEventListener('input', () => seek(atPosition(currentLap, Number($('scrub').value))[T]));
+  $('scrub').addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'].includes(event.key)) return;
+    const dir = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 1;
+    event.preventDefault();
+    setPlaying(false);
+    seek(F[clamp(frameAt(t) + dir, currentLap.first, currentLap.last)][T]);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setPlaying(false); });
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input, select, textarea')) return;
+    const key = event.key.toLowerCase();
+    if (key === ' ' && !event.target.matches('button')) $('play').click();
+    else if (key === 'l') $('loop').click();
+    else if (key === 'm') $('sound').click();
+    else if (key === '[' || key === ']') changeLap(currentLap.n + (key === '[' ? -1 : 1));
+    else if (key === 'arrowleft' || key === 'arrowright') {
+      const dir = key === 'arrowleft' ? -1 : 1;
+      if (event.shiftKey) { setPlaying(false); seek(F[clamp(frameAt(t) + dir, 0, last)][T]); }
+      else seek(t + dir * 2);
+    } else return;
+    event.preventDefault();
+  });
+
+  $('mode').textContent = R.mode === 'real' ? 'Session replay' : 'Demo replay';
+  $('distance').textContent = (R.lengthM / 1000).toFixed(2) + ' km';
+  $('lapCount').textContent = laps.length;
+  $('version').textContent = 'v' + R.version;
+  $('refName').textContent = R.refName;
+  $('refName').parentElement.hidden = R.refName !== 'Teacher';
+  $('reference').textContent = R.refName ? lapTime(R.teacherMs) : '';
+  $('refLegend').hidden = !R.refName;
+  $('refLegend').textContent = R.refName || '';
+  $('navigator').hidden = !corners.length;
+  $('turn').hidden = !corners.length;
+  $('compare').hidden = !corners.length;
+  $('compareRef').textContent = R.refName || 'No ghost';
+  $('source').textContent = R.mode === 'real'
+    ? 'PaceCoach ran again on your saved laps. The HUD and calls can differ from what you heard in the car. The files omit lock-ups, slides and track limits. Recorded invalid laps are excluded from the timing comparison.'
+    : 'A simulated learner tries one change per lap on a test circuit. The HUD and voice come from PaceCoach. This demo shows how the coach responds, without measuring a human driver’s progress.';
+  $('guide').textContent = 'The overhead view reconstructs the track. Road width and kerbs are illustrative. ' + (R.refName
+    ? 'Yellow is the driver. White is the ghost. The reference line turns red under braking and mint at high throttle. The dashed pedal traces and time gap always compare against the ' + R.refName.toLowerCase() + ' at the same point on track, even when the HUD changes its target.'
+    : 'No valid reference was available, so this replay shows only the driver’s own data.');
+  $('limit').textContent = R.carMs ? 'The simulated car’s theoretical time is ' + lapTime(R.carMs) + '. The coach does not know this time.' : '';
+  corners.forEach((corner, k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = corner.name;
+    b.title = 'Jump to ' + corner.name + ', ' + corner.sev + ' ' + corner.dir;
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => cueTurn(currentLap, k)); $('turns').append(b);
+  });
+  buildLadder(); audioLabel();
+  const first = laps[0];
+  const preview = R.mode === 'sim' && corners.length ? atPosition(first, corners[0].pos)[T] - .9 : 0;
+  seek(preview);
+  new ResizeObserver(() => { render(); drawTrace(currentLap); }).observe($('player'));
 })();
 </script>
+</body>
+</html>

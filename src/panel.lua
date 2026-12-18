@@ -11,6 +11,7 @@ local Voice = require('src/voice')
 local Mistakes = require('src/mistakes')
 local Markers = require('src/markers')
 local config = require('src/config')
+local Practice = require('src/practice')
 
 local Panel = { tab = 'Coach' }
 local TABS = { 'Coach', 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
@@ -83,10 +84,92 @@ local function gearText(gear)
   return S.gears[(tonumber(gear) or 0) + 2] or tostring(gear)
 end
 
--- 0..100 as a ten-step bar made of plain characters (any font can draw it).
-local function bar(value)
-  local filled = U.round(U.clamp(value, 0, 100) / 10)
-  return '[' .. string.rep('#', filled) .. string.rep('.', 10 - filled) .. ']'
+-- Pit board. Reserve one block in the native scrolling window, then draw
+-- within it. Builds without cursor control keep plain text and buttons.
+local L = S.practice
+local function area(W)
+  if not (Sim.has['ui.getCursor'] and Sim.has['ui.offsetCursorY']) then return end
+  local cur = ui.getCursor()
+  local w = W - 2 * cur.x - 12     -- leave the vertical scrollbar clear
+  if w >= 300 then return cur.x, cur.y, w end
+end
+
+local function board(app, W, b)
+  local x, y, w = area(W)
+  local tag, title, action, goal = L.next, nil, nil, nil
+  if b then
+    title, action, goal = b.title, b.action, b.goal
+  elseif not app.judged then
+    tag, title, action, goal = L.first, L.sight, L.finish, L.ready
+  else
+    tag, title = L.free, L.noFocus
+    action = app.settings.lessons and L.run or L.disabled
+    local st = app.lesson:stage()
+    goal = st and string.format(S.stage[st.id].line, st.have, st.need) or L.ready
+  end
+  if not x then
+    line(title, C.yellow)
+    paragraph(action, W)
+    if b and b.proof then paragraph(b.proof, W) end
+    line(goal, C.green)
+    return
+  end
+  local right = x + w - 14
+  local accent = b and G.severityColor[b.corner.severity] or C.yellow
+  local h = b and b.proof and 156 or 128
+  G.rect(x, y, x + w, y + h, C.cardBg, 6)
+  G.mark(x + 16, y + 15, 1, accent)
+  G.text(tag, 12, x + 40, y + 12, accent)
+  if b and b.need then
+    local dots = b.need * 17
+    G.textRight(string.format('%d / %d', b.have, b.need), 13, right - dots - 5, y + 11, C.white)
+    for i = 1, b.need do
+      local dx = right - dots + i * 17 - 6
+      G.dot(dx, y + 19, 5, i <= b.have and C.green or C.faint)
+      if i > b.have then G.dot(dx, y + 19, 3.2, C.ink) end
+    end
+  end
+  local tx = x + 14
+  if b then
+    G.cornerArrow(tx, y + 36, 31, b.corner.dir, b.corner.severity, accent)
+    tx = tx + 42
+  end
+  G.text(title, G.fitSize(title, 23, right - tx), tx, y + 37, C.white)
+  G.text(action, G.fitSize(action, 18, w - 28), x + 14, y + 72, C.white)
+  if b and b.proof then
+    G.text(L.result, 11, x + 14, y + 105, C.faint)
+    G.text(b.proof, G.fitSize(b.proof, 14, w - 110), x + 94, y + 102, C.dim)
+  end
+  G.text(goal, G.fitSize(goal, 14, w - 28), x + 14, y + h - 28, C.green)
+  ui.offsetCursorY(h + 4)
+
+  y = y + h + 4
+  G.rect(x, y, x + w, y + 56, C.tipBg, 5)
+  local function value(offset, width, label, v, color)
+    local left = x + w * offset + 13
+    G.text(label, G.fitSize(label, 11, w * width - 18), left, y + 7, C.dim)
+    G.text(v, G.fitSize(v, 20, w * width - 18), left, y + 23, color or C.white)
+  end
+  value(0, .20, L.laps, tostring(app.lapNumber))
+  value(.20, .20, L.clean, tostring(app.validLaps or 0))
+  value(.40, .24, L.streak, tostring(app.lesson.cleanStreak), C.green)
+  value(.64, .36, L.best, U.formatLap(app.sessionBestMs))
+  ui.offsetCursorY(65)
+end
+
+local function skillRow(id, score, W)
+  local x, y, w = area(W)
+  local value = score and tostring(score) or '--'
+  if not x then line(S.skills[id] .. '   ' .. value, C.dim) return end
+  local left, right = x + 132, x + w - 48
+  G.text(S.skills[id], 14, x + 4, y, C.dim)
+  G.rect(left, y + 6, right, y + 11, C.barBg, 2)
+  if score and score > 0 then
+    G.rect(left, y + 6, left + (right - left) * score / 100, y + 11,
+      score >= 90 and C.green or C.cyan, 2)
+  end
+  G.textRight(value, 14, x + w - 5, y, score and C.white or C.faint)
+  ui.offsetCursorY(22)
 end
 
 local function historyLine(index, entry, previous)
@@ -118,8 +201,9 @@ local function traceChart(app, k, W)
   local plan = app.coachPlan
   local ref, got = plan and plan.exitSlices[k], app.lastPass and app.lastPass[k]
   if not (ref and got and Sim.has['ui.getCursor'] and Sim.has['ui.offsetCursorY']) then return end
-  local cur = ui.getCursor()
-  local x0, y0, w, h = cur.x, cur.y, W - cur.x * 2, 104
+  local x0, y0, w = area(W)
+  if not x0 then return end
+  local h = 132
   local count = math.min(ref.count, got.count)
   local total = ref.dist[count]
   if w < 160 or count < 8 or not total or total <= 0 then return end
@@ -130,11 +214,23 @@ local function traceChart(app, k, W)
   end
   if vmax - vmin < 1 then vmax = vmin + 1 end
   G.rect(x0, y0, x0 + w, y0 + h, C.cardBg, 4)
-  local left, right, top, bottom = x0 + 8, x0 + w - 8, y0 + 20, y0 + h - 16
+  local left, right, top, bottom = x0 + 12, x0 + w - 12, y0 + 30, y0 + h - 24
+  for i = 0, 4 do
+    local x = left + (right - left) * i / 4
+    G.line(x, top, x, bottom, C.barBg)
+  end
+  G.line(left, (top+bottom)/2, right, (top+bottom)/2, C.barBg)
+  local tg = plan.exitTargets[k]
+  if tg and tg.minJ and ref.dist[tg.minJ] then
+    local x = left + (right-left) * ref.dist[tg.minJ] / total
+    G.line(x, top, x, bottom, C.faint)
+    G.dot(x, bottom, 2, C.cyan)
+  end
   local step = math.max(1, math.floor(count / 110))
   local function line(sl, color, thickness)
     local n = 0
-    for j = 1, count, step do
+    for sample = 1, count + step - 1, step do
+      local j = math.min(count, sample)
       n = n + 1
       trace[n * 2 - 1] = left + (right - left) * sl.dist[j] / total
       trace[n * 2] = bottom - (bottom - top) * (sl.v[j] - vmin) / (vmax - vmin)
@@ -154,9 +250,66 @@ local function traceChart(app, k, W)
   brakes(ref, y0 + h - 12, C.pedalDimRed)
   brakes(got, y0 + h - 7, C.red)
   local name = app.track.corners[k] and app.track.corners[k].name or ''
-  G.text(string.format('%s speed: white you, blue %s. %d to %d km/h', name, S.benchmark[app.coachLabel] or 'benchmark',
-    U.round(vmin), U.round(vmax)), 11, x0 + 8, y0 + 4, C.dim)
+  local caption = string.format('%s speed: white you, blue %s', name, S.benchmark[app.coachLabel] or 'benchmark')
+  local mph = app.settings.mph
+  local range = string.format('%d to %s', U.round(vmin * (mph and .621371 or 1)), speedText(vmax, mph))
+  G.text(caption, G.fitSize(caption, 12, w - 158), left, y0 + 7, C.dim)
+  G.textRight(range, G.fitSize(range, 12, 126), right, y0 + 7, C.white)
   ui.offsetCursorY(h + 8)
+end
+
+-- A driver can investigate a different corner without changing the
+-- lesson, the driving line or the target of an active repeat.
+local function review(app, W, f)
+  local corners = app.track.corners
+  if #corners == 0 then return end
+  if Panel.reviewTrack ~= app.track then
+    Panel.reviewTrack, Panel.reviewTurn = app.track, nil
+  end
+  local k = Panel.reviewTurn or (f and f.k) or 1
+  if Sim.has['ui.button'] and Sim.has['ui.sameLine'] then
+    if ui.button(L.previous) then Panel.reviewTurn = U.wrapIndex(k - 1, #corners) end
+    ui.sameLine()
+    if ui.button(L.following) then Panel.reviewTurn = U.wrapIndex(k + 1, #corners) end
+    if Panel.reviewTurn and f then
+      ui.sameLine()
+      if ui.button(L.follow) then Panel.reviewTurn = nil end
+    end
+    k = Panel.reviewTurn or (f and f.k) or 1
+  end
+  local c, r = corners[k], app.cornerResults[k]
+  line(string.format('%s   /   %s %s %s', L.review, c.name, S.severityLower[c.severity],
+    S.dirLower[c.dir]), C.dim)
+  if not r then line(L.none, C.dim) return end
+  local usable = r.verdict and not r.traffic and r.id ~= 'offTrack'
+  if not usable or not f or k ~= f.k then
+    local proof = Practice.evidence(r, app.settings.mph)
+    if proof then paragraph(proof, W) end
+  end
+  if usable then
+    if (not f or k ~= f.k) and r.text then paragraph(r.text, W) end
+    traceChart(app, k, W)
+  end
+  local passes = app.lesson.corners[k].passes
+  if #passes == 0 then return end
+  local x, y, w = area(W)
+  local recent = {}
+  for i = math.max(1, #passes - 5), #passes do
+    local pass = passes[i]
+    recent[#recent + 1] = pass.id == 'offTrack' and 'OUT' or U.formatDelta(pass.lossMs)
+  end
+  line(L.recent .. '  /  ' .. (S.benchmark[app.coachLabel] or 'benchmark') .. '  (s)', C.dim)
+  if not x then line(table.concat(recent, '   ')) return end
+  x, y, w = area(W)
+  local width = w / 6
+  for i, t in ipairs(recent) do
+    local left = x + (i - 1) * width
+    local color = t == 'OUT' and C.orange or (tonumber(t) or 0) < 0 and C.green or C.white
+    G.rect(left, y, left + width - 3, y + 30, C.cardBg, 3)
+    G.textCenter(t, G.fitSize(t, 15, width - 10), left + width / 2 - 1, y + 5, color)
+    if i == #recent then G.rect(left + 3, y + 28, left + width - 6, y + 30, C.yellow) end
+  end
+  ui.offsetCursorY(38)
 end
 
 local function coachTab(app, W)
@@ -171,22 +324,64 @@ local function coachTab(app, W)
   end
   local corners = app.track.corners
 
+  local brief = Practice.brief(app)
+  board(app, W, brief)
   -- What is switched on so far, and what the next step unlocks.
-  local hasLap, hasTeacher = app.judged == true, app.benchmark ~= nil and app.benchLabel ~= nil
-  if not (hasLap and hasTeacher) then
+  if not app.judged then
     line(S.status.stepsTitle, C.dim)
-    line((app.coachPlan and '  [x] ' or '  [ ] ') .. S.status.step1, app.coachPlan and C.green or C.white)
-    line((hasLap and '  [x] ' or '  [ ] ') .. S.status.step2, hasLap and C.green or C.white)
-    line((hasTeacher and '  [x] ' or '  [ ] ') .. S.status.step3, hasTeacher and C.green or C.white)
+    paragraph('1. ' .. S.status.step1, W - 26)
+    paragraph('2. ' .. S.status.step2, W - 26)
+    paragraph('3. ' .. S.status.step3, W - 26)
     ui.text(string.format(S.status.lineStatus, tostring(Markers.status)))
     gap()
-  end
-  if not app.judged then
-    line('No lesson plan yet.', C.orange)
+    line('No lesson plan yet.', C.dim)
     paragraph(S.lesson.noBenchmark, W)
   else
     line('Coaching against ' .. (S.who[app.coachLabel] or 'the benchmark')
       .. '   ' .. U.formatLap(app.coachPlan.lap.timeMs), C.green)
+    local f = lesson.focus
+    if app.settings.lessons and f and corners[f.k] then
+      local c = corners[f.k]
+      line(L.technique, C.dim)
+      if f.streak > 0 then
+        paragraph(L.repeatHow, W - 26)
+      else
+        for _, how in ipairs(S.howto[f.id] or {}) do paragraph('- ' .. how, W - 26) end
+      end
+      local marker = lesson:brakeTargetM(f.k)
+      if marker then
+        ui.text(marker >= 1 and string.format(S.drill.marker, c.name, U.round(marker))
+          or string.format(S.drill.markerAt, c.name))
+      end
+      -- Corner repeat: go back and try this corner again, without the lap.
+      if Sim.has['ui.button'] then
+        local on = app.settings.repeatCorner == true
+        if ui.button(on and 'Stop repeating this corner' or 'Repeat this corner') then
+          app.settings.repeatCorner = not on
+        end
+        local drill = app.drill
+        if on and drill and drill.attempts > 0 then
+          ui.text(string.format(S.drill.try, drill.attempts)
+            .. (drill.best and ('   ' .. string.format(S.drill.best, U.formatDelta(drill.best))) or ''))
+        elseif not on and not Sim.canRepeat() then
+          line(S.drill.unavailable, C.dim)
+        end
+      end
+    end
+    gap()
+    review(app, W, app.settings.lessons and f or nil)
+    gap()
+    if #lesson.fixed > 0 then
+      local parts = {}
+      for _, done in ipairs(lesson.fixed) do
+        local result = done.fromMs and (U.formatDelta(done.fromMs) .. ' to ' .. U.formatDelta(done.toMs) .. ' s')
+          or L.cleanFinish
+        parts[#parts + 1] = (corners[done.k] and corners[done.k].name or '?') .. ' (' .. result .. ')'
+      end
+      paragraph('Fixed this session: ' .. table.concat(parts, ', '), W - 24)
+    end
+    gap()
+
     local lic = app.licence
     if lic then
       line(string.format(S.licence.holds, S.licence[lic.id]), C.yellow)
@@ -207,13 +402,13 @@ local function coachTab(app, W)
       if app.stint then
         ui.text(string.format(S.stint.line, app.stint.streak, app.stint.bestStreak, app.stint.clean, app.stint.bestClean))
       end
-      line(S.licence.why, C.dim)
+      paragraph(S.licence.why, W - 24)
       gap()
     end
     local tier = S.tier[app.tier or 1]
     if tier then
       ui.text(string.format(S.tier.title, app.tier or 1, tier.name))
-      line(tier.line, C.dim)
+      paragraph(tier.line, W - 24)
     end
     local level = app.level
     if level and app.limitLap then
@@ -221,56 +416,11 @@ local function coachTab(app, W)
       if level.nextId then
         ui.text(string.format(S.level.next, S.level[level.nextId], level.nextMs / 1000))
       else
-        ui.text(S.level.top)
+        paragraph(S.level.top, W - 24)
       end
-      line(S.level.why, C.dim)
+      paragraph(S.level.why, W - 24)
     end
     gap()
-    line(S.lesson.focusTitle, C.dim)
-    local f = lesson.focus
-    if not app.settings.lessons then
-      ui.text('Switched off in Settings.')
-    elseif f and corners[f.k] then
-      local c = corners[f.k]
-      line(string.format('%s  %s %s   typically %s s', c.name, S.severityLower[c.severity],
-        S.dirLower[c.dir], U.formatDelta(f.baseMs)), C.cyan)
-      paragraph(app.remedyText(f.id, f.value) or '', W)
-      for _, how in ipairs(S.howto[f.id] or {}) do paragraph('- ' .. how, W) end
-      local marker = lesson:brakeTargetM(f.k)
-      if marker then
-        ui.text(marker >= 1 and string.format(S.drill.marker, c.name, U.round(marker))
-          or string.format(S.drill.markerAt, c.name))
-      end
-      -- Corner repeat: go back and try this corner again, without the lap.
-      if Sim.has['ui.button'] then
-        local on = app.settings.repeatCorner == true
-        if ui.button(on and 'Stop repeating this corner' or 'Repeat this corner') then
-          app.settings.repeatCorner = not on
-        end
-        local drill = app.drill
-        if on and drill and drill.attempts > 0 then
-          ui.text(string.format(S.drill.try, drill.attempts)
-            .. (drill.best and ('   ' .. string.format(S.drill.best, U.formatDelta(drill.best))) or ''))
-        elseif not on and not Sim.canRepeat() then
-          line(S.drill.unavailable, C.dim)
-        end
-      end
-      traceChart(app, f.k, W)
-      ui.text(string.format('Attempts: %d   good in a row: %d of %d', f.tries, f.streak,
-        config.lesson.masterStreak))
-    else
-      paragraph(S.lesson.none, W)
-    end
-    if #lesson.fixed > 0 then
-      local parts = {}
-      for _, done in ipairs(lesson.fixed) do
-        parts[#parts + 1] = string.format('%s (%s to %s s)', corners[done.k] and corners[done.k].name or '?',
-          U.formatDelta(done.fromMs), U.formatDelta(done.toMs))
-      end
-      line('Fixed this session: ' .. table.concat(parts, ', '), C.green)
-    end
-    gap()
-
     line('Training steps', C.dim)
     for i, st in ipairs(lesson:stages()) do
       local def = S.stage[st.id]
@@ -282,11 +432,7 @@ local function coachTab(app, W)
     line('Skills, against ' .. (S.who[app.coachLabel] or 'the benchmark'), C.dim)
     local skills = lesson:skills()
     for _, id in ipairs(S.skills.order) do
-      if skills[id] then
-        ui.text(string.format('%s  %d   %s', bar(skills[id]), skills[id], S.skills[id]))
-      else
-        line('[..........]  --   ' .. S.skills[id], C.faint)
-      end
+      skillRow(id, skills[id], W)
     end
     gap()
 
@@ -312,7 +458,7 @@ local function coachTab(app, W)
       local color = C.white
       if f and f.k == row.k then
         color = C.cyan
-      elseif row.typicalMs < config.lesson.minFocusMs then
+      elseif row.typicalMs and row.typicalMs < config.lesson.minFocusMs then
         color = C.green
       end
       local text = string.format('%s   %s s   %s   (last %s, best %s, %d passes)', c and c.name or '?',
@@ -320,7 +466,7 @@ local function coachTab(app, W)
       if row.steady and row.steady.brakeM >= config.lesson.steadyBrakeM then
         text = text .. string.format('   brake point moves %d m', U.round(row.steady.brakeM))
       end
-      line(text, color)
+      if #text * 7.2 > W - 30 then paragraph(text, W - 30) else line(text, color) end
     end
     local said = {}
     for id, count in pairs(app.liveCounts) do
@@ -346,7 +492,7 @@ local function coachTab(app, W)
     line('This is the first one.', C.faint)
   else
     for i = math.max(1, #history - 7), #history do
-      ui.text(historyLine(i, history[i], history[i - 1]))
+      paragraph(historyLine(i, history[i], history[i - 1]), W - 24)
     end
   end
 end
@@ -397,7 +543,9 @@ local function teacherTab(app, W)
   local total, counted = 0, 0
   for k, c in ipairs(app.track.corners) do
     local res = app.cornerResults[k]
-    if res then
+    if res and (res.traffic or res.id == 'offTrack' or not res.verdict) then
+      line(c.name .. '   ' .. (Practice.evidence(res, app.settings.mph) or '--'), C.dim)
+    elseif res then
       total, counted = total + res.lossMs, counted + 1
       line(string.format('%s   %s s   %s', c.name, U.formatDelta(res.lossMs), res.text or 'Fine.'),
         res.good and C.green or C.white)
@@ -628,7 +776,7 @@ function Panel.draw(app)
   local W = win.x
   if Sim.has['ui.button'] and Sim.has['ui.sameLine'] then
     for i, name in ipairs(TABS) do
-      if i > 1 then ui.sameLine() end
+      if i > 1 and not (i == 5 and W < 545) then ui.sameLine() end
       if ui.button((Panel.tab == name) and ('[ ' .. name .. ' ]') or name) then Panel.tab = name end
     end
     if Sim.has['ui.separator'] then ui.separator() end
