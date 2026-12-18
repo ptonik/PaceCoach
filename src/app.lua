@@ -19,8 +19,24 @@ local Lesson = require('src/lesson')
 local Updater = require('src/updater')
 local Limit = require('src/limit')
 local Report = require('src/report')
+local Practice = require('src/practice')
+local Recall = require('src/recall')
+local Incidents = require('src/incidents')
+local Study = require('src/study')
 local Spotter = require('src/spotter')
 local Stint = require('src/stint')
+local Support = require('src/support')
+local Fade = require('src/fade')
+local CircuitNames = require('src/circuit_names')
+local Profile = require('src/profile')
+local Return = require('src/return_check')
+local Diagnosis = require('src/diagnosis')
+local Identity = require('src/identity')
+local Challenges = require('src/challenges')
+local Racecraft = require('src/racecraft')
+local Plateau = require('src/plateau')
+local School = require('src/school')
+local Split = require('src/solo_split')
 local Licence = require('src/licence')
 local Drill = require('src/drill')
 local Sim = require('src/sim')
@@ -78,6 +94,7 @@ end
 -- Tips and toasts -----------------------------------------------------------
 
 local function showTip(tip, seconds)
+  if (App.cueMode or (App.support and App.support.mode)) ~= 'guided' then return end
   local current = App.tip
   if current and App.clock < current.untilT and (current.rank or 99) < (tip.rank or 99)
       and App.clock - current.at < 2 then
@@ -92,17 +109,21 @@ end
 local function cornerNear(track, cell)
   local n = track.n
   local before, after = U.round(120 / track.cellM), U.round(60 / track.cellM)
+  local nearest, distance
   for _, c in ipairs(track.corners) do
-    local from = U.wrapIndex(c.startCell - before, n)
-    local span = U.forward(from, c.endCell, n) + after
-    if U.forward(from, cell, n) <= span then return c end
+    -- In a chicane the previous exit can overlap the next approach.
+    -- Prefer the turn we are in, then the closest edge of either turn.
+    if U.forward(c.startCell, cell, n) <= U.forward(c.startCell, c.endCell, n) then return c end
+    local approach, exit = U.forward(cell, c.startCell, n), U.forward(c.endCell, cell, n)
+    if approach <= before or exit <= after then
+      local d = math.min(approach <= before and approach or math.huge, exit <= after and exit or math.huge)
+      if not distance or d < distance then nearest, distance = c, d end
+    end
   end
-  return nil
+  return nearest
 end
 
 -- The instruction for the next attempt at a corner, from the cause of the loss.
-local settleFocus                            -- defined with the corner feedback below
-
 local function remedyText(id, value)
   local r = S.remedy[id]
   if not r then return nil end
@@ -111,6 +132,16 @@ local function remedyText(id, value)
   return r.text
 end
 App.remedyText = remedyText
+
+-- Once the target has been hit, ask for a repeat. Another "25 m later"
+-- would move a good brake point past the one the driver just found.
+function App.focusText(f)
+  if (f.streak or 0) == 0 then return remedyText(f.id, f.value) end
+  if f.recovery then return S.practice.repeatLine end
+  if f.id == 'brakeEarly' or f.id == 'brakeLate' then return S.practice.repeatBrake end
+  if f.id == 'throttleLate' or f.id == 'gasLift' then return S.practice.repeatPower end
+  return S.practice.repeatPass
+end
 
 -- The coaching stage: 1 foundations, 2 technique, 3 the limit. From the pace
 -- level when there is one, otherwise from the training steps.
@@ -175,7 +206,11 @@ local function refreshBenchmark()
       App.coachLabel = 'estimate'
     end)
   end
+  local oldLap = App.coachPlan and App.coachPlan.lap
   App.coachPlan = App.benchPlan or App.ownPlan
+  if App.coachPlan and oldLap ~= App.coachPlan.lap then
+    App.referenceNumber = (App.referenceNumber or 0) + 1
+  end
   -- Only a lap somebody drove is something to be judged against.
   App.judged = App.coachPlan ~= nil and App.coachLabel ~= 'estimate'
   App.cuePlan = App.benchPlan or App.plan
@@ -185,6 +220,7 @@ local function refreshBenchmark()
   if App.coachLabel ~= App.lessonLabel then
     App.lessonLabel = App.coachLabel
     App.lesson:rebase()
+    App.cornerResults, App.lastPass, App.pendingCorner = {}, nil, nil
   end
   App.lesson.allowPush = App.judged
   App.tier = coachingTier()
@@ -245,19 +281,30 @@ local function buildTrack(points)
     return
   end
   App.points = points
+  CircuitNames.apply(track,App.trackId,Sim.cornerLabels())
   App.track = track
   App.segs = Metrics.segments(track)
+  App.fade = Fade.new(App, App.fadePath and Sim.loadFile(App.fadePath))
+  if not App.fade.loaded and App.support.choice == 'auto' then
+    App.support.earned,App.support.mode,App.support.good,App.support.misses = 'guided','guided',0,0
+    App.support:select('auto')
+  end
+  local current = App.recorder.lap
+  if current.help then App.fade:plan(current, App.playbackMap, #App.support.rows < 3) end
+  App.support.split = Split.review(App.support.rows, App.segs)
   App.plan = Track.plan(track, App.grip, config.grip)
   App.planAt = App.clock
   App.pilot = Pilot.new(track, config.pilot)
   App.live = Live.new(track, config.live)
   App.lesson = Lesson.new(#track.corners, config.lesson)
+  App.incidents = Incidents.new()
+  Recall.cancel(App)
   App.lessonLabel = nil
   App.liveCue, App.gauge = nil, nil
   App.map = Map.prepare(track)
   App.card = nil
-  App.segIdx = nil
-  App.cornerResults = {}
+  App.segIdx, App.pendingCorner = nil, nil
+  App.cornerResults, App.lastPass = {}, nil
   App.state = 'ready'
   refreshBenchmark()
 end
@@ -280,7 +327,9 @@ local function init()
   App.reference = Reference.new({ dir = App.dataDir, save = Sim.saveFile, load = Sim.loadFile })
   App.data = App.reference:loadCombo(App.trackId, App.carId, App.n)
   App.best = App.data.laps.best
+  App.priorBest = App.best
   App.teacherLap = App.data.laps.teacher
+  App.teacherDerived = App.teacherLap and App.teacherLap.pedals == 'derived'
   App.friendLap = App.reference:loadImport(App.trackId, App.carId, App.n)
   App.sharedLap = App.reference:loadShared(App.trackId, App.carId, App.n)
   App.pickImport()
@@ -288,6 +337,18 @@ local function init()
   App.teacher.best = App.teacherLap                 -- only a faster lap replaces a saved one
   App.grip = Grip.new(config.grip, App.reference:loadGrip(App.carId))
   App.history = App.reference:loadHistory(App.trackId, App.carId)
+  if App.trackId ~= 'unknown_track' and App.carId ~= 'unknown_car' then
+    App.progressPath = App.dataDir .. '/' .. U.safeName(App.trackId) .. '__' .. U.safeName(App.carId) .. '.progress.txt'
+  end
+  App.support = Support.load(App.progressPath and Sim.loadFile(App.progressPath), App.trackId, App.carId, App.n)
+  App.fadePath = App.progressPath and App.progressPath:gsub('%.progress%.txt$', '.corners.txt')
+  App.conditions = Sim.conditions(App.settings.setupLabel)
+  App.profile, App.school = Profile.new(App), School.new(App)
+  App.diagnosis, App.plateau = Diagnosis.new(App), Plateau.new(App)
+  App.identity = Identity.new(App)
+  App.challenges = Challenges.new(App)
+  App.racecraft = Racecraft.new()
+  App.helpButton = Sim.button('__APP_PACECOACH_HELP')
   App.drill = Drill.new(config.drill)
   App.repeatButton = Sim.button('__APP_PACECOACH_REPEAT')
   App.spotter = Spotter.new(config.spotter)
@@ -308,6 +369,7 @@ local function init()
     App.samplePoints, App.sampleProgress = {}, 0
     App.state = 'sampling'
   end
+  App.returnCheck = Return.new(App)
   refreshBenchmark()
   Sim.log(string.format('started on %s with %s, %d cells', App.trackId, App.carId, App.n))
 end
@@ -340,7 +402,7 @@ local function lessonLine(sum, brief)
     parts[#parts + 1] = string.format(S.lesson.lapWorst, corners[sum.worstK].name, U.formatDelta(sum.worstMs))
   end
   local f = sum.focus
-  local text = f and remedyText(f.id, f.value)
+  local text = f and App.focusText(f)
   if text then
     parts[#parts + 1] = string.format(sum.changed and S.lesson.lapFocus or S.lesson.lapKeep, corners[f.k].name, text)
   elseif sum.worstK then
@@ -354,12 +416,21 @@ end
 function App.reportData()
   local lesson, corners = App.lesson, App.track and App.track.corners or {}
   local d = {
+    support = App.support,
+    profile = App.profile and App.profile:summary(App),
+    identity = App.identity and App.identity:summary(App),
+    predictions = App.diagnosis and App.diagnosis:summary(),
+    refresher = App.plateau and App.plateau:summary(),
+    check = App.profile and App.profile.last, school = App.school and App.school:summary(App),
     version = App.version, track = App.trackId, car = App.carId, date = Sim.dateText(Sim.now()),
     laps = App.lapNumber, valid = App.validLaps or 0, bestMs = App.best and App.best.timeMs,
     benchLabel = S.benchmark[App.benchLabel or App.coachLabel or ''], limitMs = App.limitLap and App.limitLap.timeMs,
     benchMs = App.benchmark and App.benchmark.timeMs, lastError = App.lastError,
     skills = {}, stages = {}, fixed = {}, corners = {}, said = {}, mistakes = {}, missing = {},
   }
+  if lesson and App.track and App.settings.lessons then
+    d.study = Study.review(App, Study.suggest(App))
+  end
   if App.level then d.level = { name = S.level[App.level.id], ratio = App.level.ratio } end
   if App.licence then d.licence = S.licence[App.licence.id] end
   if App.stint then
@@ -373,8 +444,10 @@ function App.reportData()
         line = string.format(S.stage[st.id].line, st.have, st.need) }
     end
     local f = lesson.focus
-    if f and corners[f.k] then
-      d.focus = { corner = corners[f.k].name, text = remedyText(f.id, f.value), tries = f.tries }
+    if App.settings.lessons and f and corners[f.k] then
+      d.focus = { corner = corners[f.k].name, text = App.focusText(f), tries = f.tries }
+      local brief = Practice.brief(App)
+      if brief then d.focus.goal, d.focus.proof = brief.goal, brief.proof end
     end
     for _, done in ipairs(lesson.fixed) do
       d.fixed[#d.fixed + 1] = { corner = corners[done.k] and corners[done.k].name or '?', fromMs = done.fromMs, toMs = done.toMs }
@@ -408,7 +481,7 @@ function App.logLap(lap)
   chunks[#chunks + 1] = Reference.encodeLap(string.format('lap%03d', App.lapNumber), lap)
   while #chunks > config.lap.logKeep do table.remove(chunks, 1) end
   App.reference:saveSession({ track = App.trackId, car = App.carId, n = App.n,
-    left = App.track and App.track.leftSign or 1 }, chunks)
+    left = App.track and App.track.leftSign or 1, names = App.track and App.track.names }, chunks)
 end
 
 -- Keeps one line of numbers per session, so progress shows across days.
@@ -431,12 +504,19 @@ local function saveHistory()
   end
   entry.steps = steps
   entry.bench = App.benchmark and App.benchmark.timeMs or nil
+  local report = App.reportData()
+  Study.remember(entry, App, report.study)
   App.reference:saveHistory(App.trackId, App.carId, App.history, config.lesson.historyKeep)
-  App.reportSaved = App.reference:saveReport(App.trackId, App.carId, Report.build(App.reportData()))
+  App.reportSaved = App.reference:saveReport(App.trackId, App.carId, Report.build(report))
 end
 
 local function finishLap(lap, s)
-  if not lap.complete then return end            -- out-laps and part laps are not listed
+  if not lap.complete then
+    Recall.grade(App, lap)
+    if App.racecraft.active then guard('traffic verdict',App.racecraft.finish,App.racecraft,App,lap) end
+    if not App.playbackHelp then guard('challenges',App.challenges.finish,App.challenges,App,lap) end
+    return
+  end
   local official = s.previousLapTimeMs
   if official and official > 0
       and math.abs(official - lap.timeMs) <= config.lap.officialToleranceMs then
@@ -445,8 +525,28 @@ local function finishLap(lap, s)
   if s.lastLapValid == false and lap.valid then
     lap.valid, lap.invalid = false, 'cut'
   end
+  Recall.grade(App, lap)
+  if App.fade then App.fade:finish(lap) else lap.skillsReady = false end
+  App.support:finish(lap, App.segs)
+  if not App.playbackHelp then
+    if App.settings.readLap then guard('self review', App.diagnosis.finish, App.diagnosis, App, lap)
+    else App.diagnosis:skip() end
+    guard('refresher', App.plateau.finish, App.plateau, App, lap)
+    if App.racecraft.active then guard('traffic verdict',App.racecraft.finish,App.racecraft,App,lap) end
+    guard('driver', App.profile.finish, App.profile, App, lap)
+    guard('portrait', App.identity.finish, App.identity, App, lap)
+    guard('challenges', App.challenges.finish, App.challenges, App, lap)
+    guard('school', App.school.finish, App.school, App, lap)
+  end
+  if not App.playbackHelp and App.progressPath then
+    if App.fade then Sim.saveFile(App.fadePath,App.fade:encode(App.track)) end
+    App.progressSaved = Sim.saveFile(App.progressPath, App.support:encode(App.trackId, App.carId, App.n))
+  end
   App.lapNumber = App.lapNumber + 1
   App.laps[#App.laps + 1] = {
+    help = lap.help, quality = lap.quality, turns = lap.turns, plan = lap.turnPlan,
+    plateau = lap.plateau, coached = lap.coached,
+    boundary = lap.boundary, conditions = lap.conditions, calls = lap.calls or 0, varied = lap.varied,
     number = App.lapNumber, timeMs = lap.timeMs, valid = lap.valid, reason = lap.invalid,
   }
   if #App.laps > 30 then table.remove(App.laps, 1) end
@@ -517,8 +617,11 @@ local function finishLap(lap, s)
     App.lastSave = saved and ('saved ' .. time) or 'could not be saved (see the data folder in Settings)'
     local wasLabel, wasLevel = App.benchLabel, App.levelIdx
     refreshBenchmark()
-    local body = best and ('Faster by ' .. U.formatDelta(best.timeMs - lap.timeMs):sub(2) .. ' s.')
-      or 'From now on the HUD can compare you with this lap.'
+    local body = 'From now on the HUD can compare you with this lap.'
+    if best then
+      local gainedMs = best.timeMs - lap.timeMs
+      body = gainedMs < 0.5 and 'Faster by less than 0.001 s.' or string.format('Faster by %.3f s.', gainedMs / 1000)
+    end
     if App.benchLabel == 'limit' and wasLabel and wasLabel ~= 'limit' then
       body = S.status.teacherBeaten
     end
@@ -551,6 +654,7 @@ local function onTeacherLap(lap)
     Metrics.derivePedals(lap)
     derived = true
   end
+  lap.pedals = derived and 'derived' or 'measured'
   App.teacherLap = lap
   App.teacherDerived = derived
   App.data.laps.teacher = lap
@@ -602,46 +706,20 @@ local function coachText(res, mph)
 end
 App.coachText = coachText
 
--- Called just past the exit of corner k: measure it and say the one thing
--- that mattered most, while the corner is still fresh.
-local function judgeCorner(k)
-  local plan = App.coachPlan
-  local seg, ref, refSlice = plan.exitSegs[k], plan.exitTargets[k], plan.exitSlices[k]
-  local offTrack = App.offInSeg == true
-  if not (seg and ref) then return end
-  local lapNow = App.recorder.lap
-  if lapNow.invalid == 'pit' or lapNow.invalid == 'jump' then return end
-  local sl = Metrics.slice(App.track, lapNow, App.recorder.prev, seg)
-  if not sl then return end
-  local c = App.track.corners[k]
-  local got = Metrics.measure(sl, App.track, c, seg, config.metrics)
-  local left = Metrics.lateral(sl, refSlice, ref.minJ, App.track.leftSign)
-  local wide = (c.dir == 'left') and -left or left      -- outside of a left-hander is the right
-  local gamepad = App.settings.gamepad == true
-  local res = Coach.judge(ref, got, { wideM = wide, offTrack = offTrack, gamepad = gamepad }, config.coach)
-  res.corner, res.at = c, App.clock
-  res.text = coachText(res, App.settings.mph)
-  App.cornerResults[k] = res
-  App.lastPass = App.lastPass or {}
-  App.lastPass[k] = sl                       -- for the speed trace in the panel
-  if App.trafficInSeg then
-    -- A corner taken in traffic says nothing about how you drive it alone:
-    -- it is left out of the lesson plan, and nobody is told off for it.
-    res.traffic = true
-    return
-  end
+-- Keep a corner name, not a tempting green delta, on an invalid pass.
+local function resultTitle(res)
+  if res.id == 'offTrack' then return res.corner.name end
+  return res.corner.name .. '  ' .. U.formatDelta(res.lossMs) .. ' s'
+end
 
-  local verdict = App.lesson:record(k, res,
-    Coach.detail(ref, got, { wideM = wide, offTrack = offTrack, gamepad = gamepad }))
-  res.verdict = verdict
-  local say = App.settings.voice and App.settings.praise
+local function feedback(res, drill, shown)
+  local verdict = res.verdict
+  local say = App.settings.voice and App.settings.praise and not (verdict and verdict.provisional)
   local vol = App.settings.voiceVolume
-  local title = c.name .. '  ' .. U.formatDelta(res.lossMs) .. ' s'
-  local drill = App.drill
-  if drill and drill.k == k and drill.phase ~= 'idle' and drill.phase ~= 'saving' then
-    drill:record(res.lossMs)
+  local title = resultTitle(res)
+  if drill then
     title = string.format(S.drill.try, drill.attempts) .. ':  ' .. title
-      .. '  (' .. string.format(S.drill.best, U.formatDelta(drill.best)) .. ')'
+    if drill.best then title = title .. '  (' .. string.format(S.drill.best, U.formatDelta(drill.best)) .. ')' end
   end
 
   if verdict and verdict.focus and App.settings.lessons then
@@ -664,7 +742,10 @@ local function judgeCorner(k)
         body = body .. ' ' .. string.format(S.lesson.nextUp, App.track.corners[nxt.k].name, S.remedy[nxt.id].short)
       end
     elseif kind == 'good' then
-      body, good = S.lesson.good, true
+      body, good = verdict.recovery and S.lesson.recovered or S.lesson.good, true
+      if verdict.provisional then
+        body, good = (verdict.evidence and verdict.evidence.why) or 'Time gained. Repeat the same input to check it.', false
+      end
       if say then Voice.say('thats_it', vol, false, 1.5) end
     elseif kind == 'better' then
       local again = App.lesson.focus and remedyText(App.lesson.focus.id, App.lesson.focus.value)
@@ -681,7 +762,7 @@ local function judgeCorner(k)
   end
 
   -- Any other corner: a word of praise when it went well after going badly.
-  if say and offTrack == false and App.clock - (App.praiseAt or -1e9) >= config.lesson.praiseGapS then
+  if say and res.id ~= 'offTrack' and App.clock - (App.praiseAt or -1e9) >= config.lesson.praiseGapS then
     local recovered = res.good and verdict and verdict.prevMs and verdict.prevMs >= config.lesson.minFocusMs
     if res.id == 'gain' or recovered then
       App.praiseAt = App.clock
@@ -689,53 +770,127 @@ local function judgeCorner(k)
     end
   end
   local vague = res.id == 'slower' and res.lossMs < config.coach.vagueMs
-  if res.id ~= 'ok' and not vague and res.text and App.settings.showTips then
+  if res.id ~= shown and res.id ~= 'ok' and not vague and res.text and App.settings.showTips then
     showTip({ title = title, body = res.text, good = res.good, rank = 20 }, config.coach.showS)
   end
 end
 
-local announceSettled
-
--- In corner repeat the attempt ends at the corner exit: settle it there.
-function settleFocus(k, res)
-  announceSettled(k, App.lesson:settle(k, nil, res.lossMs, res.id ~= 'offTrack'))
-end
-
--- Called when the car leaves the whole segment of corner k: quietly replace
--- the time lost with the figure for the full segment, which includes what a
--- slow exit cost down the following straight.
-local function settleCorner(k)
-  local plan, res = App.coachPlan, App.cornerResults[k]
-  local ref = plan.targets[k]
-  if not (res and ref) or res.traffic then return end
-  local sl = Metrics.slice(App.track, App.recorder.lap, App.recorder.prev, App.segs[k])
-  if not sl then return end
-  res.lossMs = sl.timeMs - ref.timeMs
-  announceSettled(k, App.lesson:settle(k, sl.timeMs, res.lossMs, res.id ~= 'offTrack'))
-end
-
 -- Says so when the corner being worked on is sorted (or put aside), and
 -- names the next one.
-function announceSettled(k, verdict)
+local function announceSettled(k, verdict)
   if not (verdict and App.settings.lessons) then return end
   -- The corner being worked on is sorted (or put aside): say so, and name the next one.
   local corners = App.track.corners
   local fixed = verdict.kind == 'fixed'
-  local body = fixed and S.lesson.fixed or S.lesson.parked
+  local body = fixed and (verdict.fromMs and S.lesson.fixed or S.lesson.cleanAgain) or S.lesson.parked
   local nxt = verdict.next
   if nxt and S.remedy[nxt.id] then
     body = body .. ' ' .. string.format(S.lesson.nextUp, corners[nxt.k].name, S.remedy[nxt.id].short)
   end
   local title = corners[k].name
+  if verdict.provisional and verdict.why then body = verdict.why end
   if fixed then
-    title = string.format(S.lesson.sorted, corners[k].name) .. '  ' .. U.formatDelta(verdict.fromMs)
-      .. ' to ' .. U.formatDelta(verdict.toMs) .. ' s'
+    title = string.format(S.lesson.sorted, corners[k].name)
+    if verdict.fromMs then
+      title = title .. '  ' .. U.formatDelta(verdict.fromMs) .. ' to ' .. U.formatDelta(verdict.toMs) .. ' s'
+    end
     App.praiseAt = App.clock
   end
   if App.settings.showTips then
     showTip({ title = title, body = body, good = fixed, rank = 15 }, config.coach.showS + 2)
   end
   if fixed and App.settings.voice and App.settings.praise then Voice.say('fixed', App.settings.voiceVolume, false, 2) end
+end
+
+-- Traffic can appear for just one frame, including on the straight after
+-- the exit. It makes the whole comparison unsuitable for solo coaching.
+local function inTraffic(res)
+  res.traffic, res.good, res.text = true, false, S.coach.traffic
+end
+
+-- Take the split while the corner is fresh. Keep an attempt separate from
+-- the last displayed result so that a missing exit never reuses an older lap.
+local function judgeCorner(k)
+  local plan = App.coachPlan
+  local seg, ref, refSlice = plan.exitSegs[k], plan.exitTargets[k], plan.exitSlices[k]
+  local lapNow = App.recorder.lap
+  if not (seg and ref) or lapNow.invalid == 'pit' or lapNow.invalid == 'jump' then return end
+  local sl = Metrics.slice(App.track, lapNow, App.recorder.prev, seg)
+  if not sl then return end
+  local c = App.track.corners[k]
+  local got = Metrics.measure(sl, App.track, c, seg, config.metrics)
+  local left = Metrics.lateral(sl, refSlice, ref.minJ, App.track.leftSign)
+  local extra = { wideM = (c.dir == 'left') and -left or left, offTrack = App.offInSeg == true,
+    gamepad = App.settings.gamepad == true }
+  local res = Coach.judge(ref, got, extra, config.coach)
+  res.corner, res.at, res.exitMs = c, App.clock, res.lossMs
+  res.text, res.detail = coachText(res, App.settings.mph), Coach.detail(ref, got, extra)
+  res.detail.context = lapNow.conditions and lapNow.conditions.key
+  App.cornerResults[k] = res
+  if App.trafficInSeg then inTraffic(res) return end
+  local drill = App.drill
+  local repeating = drill and drill.k == k and (drill.phase == 'run' or drill.phase == 'wait')
+  res.reference, res.drill = App.referenceNumber, repeating
+  local pass = { k = k, res = res, ref = ref, got = got, extra = extra, slice = sl,
+    target = plan.targets[k], drill = repeating and drill or nil }
+  App.pendingCorner = pass
+  -- Correct a clear mistake right away. Save praise and progress for the
+  -- finish, when we know whether the exit actually paid off.
+  local focus = App.settings.lessons and App.lesson.focus
+  local vague = res.id == 'slower' and res.lossMs < config.coach.vagueMs
+  if not repeating and not (focus and focus.k == k) and not res.good and not vague
+      and res.text and App.settings.showTips then
+    showTip({ title = resultTitle(res), body = res.text, rank = 20 }, config.coach.showS)
+    pass.shown = res.id
+  end
+end
+
+-- Commit once, against the same reference that produced the exit split.
+-- A repeat has its own finish just after the exit and no full segment time.
+local function settleCorner(k)
+  local pass = App.pendingCorner
+  App.pendingCorner = nil
+  if not pass or pass.k ~= k then return end
+  local res, extra, drill = pass.res, pass.extra, pass.drill
+  if App.trafficInSeg then inTraffic(res) return end
+  local lapNow, segMs = App.recorder.lap, nil
+  if lapNow.invalid == 'pit' or lapNow.invalid == 'jump' then return end
+  if not drill then
+    local sl = Metrics.slice(App.track, lapNow, App.recorder.prev, App.segs[k])
+    if not (sl and pass.target) then return end
+    segMs, extra.lossMs = sl.timeMs, sl.timeMs - pass.target.timeMs
+  end
+  extra.offTrack = App.offInSeg == true
+  local final = Coach.judge(pass.ref, pass.got, extra, config.coach)
+  res.id, res.value, res.good, res.lossMs = final.id, final.value, final.good, final.lossMs
+  res.text = coachText(res, App.settings.mph)
+  res.detail.offTrack, res.detail.lossMs = extra.offTrack, res.lossMs
+  App.lastPass = App.lastPass or {}
+  App.lastPass[k] = pass.slice
+  if drill then drill:record(res.lossMs, not extra.offTrack) end
+  res.verdict = App.lesson:record(k, res, res.detail)
+  if not drill and App.fade then
+    local seg = App.segs[k]
+    local row = {id=res.id, detail=res.detail, lossMs=res.lossMs, exitMs=res.exitMs,
+      segmentMs=segMs, reference=res.reference, kind=App.coachLabel, evidence=res.verdict and res.verdict.evidence,
+      help=App.fade:mode(lapNow,k),valid=not extra.offTrack,traffic=false}
+    if seg.from < seg.to then
+      lapNow.turns = lapNow.turns or {}
+      lapNow.turns[k] = row
+    else
+      local prior = App.recorder.prev
+      row.mixed = not prior or not prior.valid or prior.traffic or prior.mixed or App.fade:mode(prior,k) ~= row.help
+      lapNow.boundary = lapNow.boundary or {}
+      lapNow.boundary[k] = row
+    end
+  end
+  local done = App.lesson:settle(k, segMs, res.lossMs, not extra.offTrack)
+  if App.fade and App.fade:mode(lapNow,k) ~= 'guided' then return end
+  if done then
+    announceSettled(k, done)
+  else
+    feedback(res, drill, pass.shown)
+  end
 end
 
 -- Corner repeat ----------------------------------------------------------------
@@ -745,7 +900,7 @@ end
 function App.drillFrame(s, cell, dt, busy, driving)
   local drill, settings = App.drill, App.settings
   local button = App.repeatButton
-  if button then
+  if button and not App.plateau.active and not App.profile.active and not App.racecraft.active then
     local okDown, down = pcall(button.down, button)
     down = okDown and down == true
     if down and not App.repeatHeld then settings.repeatCorner = not settings.repeatCorner end
@@ -753,7 +908,7 @@ function App.drillFrame(s, cell, dt, busy, driving)
   end
   local f = App.lesson.focus
   local k = f and f.k or nil
-  local on = settings.repeatCorner == true and k ~= nil
+  local on = settings.repeatCorner == true and settings.lessons and k ~= nil
   if on and not Sim.canRepeat() then
     settings.repeatCorner, on = false, false
     showTip({ title = S.drill.unavailable, rank = 30 }, 6)
@@ -777,10 +932,6 @@ function App.drillFrame(s, cell, dt, busy, driving)
       end
     end)
   elseif action == 'load' then
-    -- With corner repeat the car never reaches the end of the corner's whole
-    -- stretch, so the attempt is settled here with what was measured at the exit.
-    local res = App.cornerResults[k]
-    if res and drill.last then settleFocus(k, res) end
     App.drillJump = true
     if Sim.loadState(drill.data) then
       App.jumped = true
@@ -804,14 +955,29 @@ local function frame(dt)
   if s.pos < 0 or s.pos >= 1 then s.pos = s.pos % 1 end
 
   if App.restarted or App.jumped then
+    App.challenges:reset(App)
+    App.racecraft:reset(App)
+    Recall.cancel(App)
     -- Being put back for another try at a corner is not a teleport to the
     -- pits: the lap no longer counts, but the corner is still judged.
     App.recorder:restart(App.jumped and (App.drillJump and 'drill' or 'jump') or nil)
     App.drillJump = false
     if App.pilot then App.pilot:reset() end
     if App.live then App.live:reset() end
-    App.liveCue = nil
-    if App.restarted then App.teacher:reset() end
+    App.liveCue, App.pendingCorner = nil, nil
+    if App.restarted then
+      App.teacher:reset()
+      App.priorBest = App.best
+      if App.school.active then App.school:cancel(App) end
+      App.support:select('auto')
+      App.diagnosis:reset(App)
+      App.plateau:reset(App)
+      App.profile:restart(App)
+      App.returnCheck = Return.new(App)
+      App.session, App.logChunks, App.laps, App.lapNumber = nil, nil, {}, 0
+      App.validLaps, App.sessionBestMs, App.recallResult = 0, nil, nil
+      App.stint = Stint.new(config.stint)
+    end
     App.restarted, App.jumped, App.pendingLap, App.segIdx = false, false, nil, nil
   end
   if App.state == 'ready' and (App.settings.swapLR == true) ~= App.swapApplied then
@@ -830,37 +996,78 @@ local function frame(dt)
   rs.v, rs.gas, rs.brake, rs.steer = s.speedKmh, s.gas, s.brake, s.steer or 0
   rs.gear, rs.x, rs.z = s.gear, s.x, s.z
   local done = App.recorder:feed(rs)
+  if App.recall and App.settings.repeatCorner then Recall.cancel(App) end
+  if App.recall and done then Recall.cross(App, done) end
+  local memory = App.recall and App.recall.active
+  local support, lap = App.support, App.recorder.lap
+  if not lap.help then
+    App.conditions = Sim.conditions(App.settings.setupLabel)
+    lap.conditions = App.conditions
+    support:startLap(lap, memory, App.settings.repeatCorner, App.playbackHelp)
+    if not App.playbackHelp then App.profile:startLap(App,lap) end
+    if App.fade then App.fade:plan(lap, App.playbackMap, #App.support.rows < 3) end
+    if App.plateau.active then App.plateau:plan(App,lap) end
+  elseif App.settings.repeatCorner or (lap.help == 'memory' and not memory and not App.playbackHelp) then
+    -- A repeat or a cancelled exercise can restore help partway through a lap.
+    -- Never score this as a full lap in either mode.
+    lap.mixed = true
+    support.mode = App.settings.repeatCorner and 'guided' or support.next
+    lap.turnPlan = nil
+  end
+  if not lap.turnPlan and lap.mixed then lap.help = support.mode end
+  if lap.help == 'solo' and not (App.fade and App.fade.assist) then
+    App.cueMode = 'solo'
+    Voice.setMode('solo')
+  end
+  if inPits or s.ai or App.state == 'noline' then lap.mixed = true end
+  Voice.calm = App.settings.calmRadio and support.choice == 'auto' and not App.settings.repeatCorner
+  local reduced = support.mode ~= 'guided'
   if inPits and not App.wasInPits then App.stint:pit() end
   App.wasInPits = inPits
 
   -- The spotter: cars alongside, and traffic close ahead.
-  App.spot = nil
-  if App.settings.spotter and App.track and s.lookX and not inPits then
-    local count = Sim.readTraffic(traffic, config.spotter.maxCars)
+  App.spot, App.inTraffic = nil, false
+  local count = 0
+  if App.track and s.lookX and not inPits then
+    count = Sim.readTraffic(traffic, config.spotter.maxCars)
     if count > 0 then
       local spot, calls = App.spotter:update(s, traffic, count, App.track.leftSign, dt)
-      App.spot = spot
-      if spot.traffic then App.trafficInSeg = true end
+      App.inTraffic = spot.traffic
+      if spot.traffic then
+        lap.traffic = true
+        if memory then App.recall.traffic = true end
+      end
+      if App.settings.spotter then App.spot = spot end
       for _, ev in ipairs(calls) do
         local def = S.spot[ev.id]
-        if App.settings.voice then
-          Voice.say(def.clip, App.settings.voiceVolume, ev.id ~= 'clear', 1)
+        if App.settings.voice and App.settings.spotter then
+          Voice.say(def.clip, App.settings.voiceVolume, ev.id ~= 'clear', 1, 'spotter')
         end
       end
     end
+  end
+
+  if App.racecraft.active then
+    guard('traffic exercise', App.racecraft.frame, App.racecraft, App, s, traffic, count, dt)
   end
 
   if inPits then
     App.recorder:invalidate('pit')
   elseif s.wheelsOut > config.lap.maxWheelsOut then
     App.recorder:invalidate('offtrack')
-    App.offInSeg = true
   end
   if done then App.pendingLap = { lap = done, at = App.clock + 0.25 } end
   if App.pendingLap and App.clock >= App.pendingLap.at then
     local lap = App.pendingLap.lap
     App.pendingLap = nil
+    local exercise = lap.recall
     finishLap(lap, s)
+    if exercise and App.recallResult and App.settings.showTips then
+      local question = App.recallResult.answer ~= nil
+      showTip({ title = 'Memory lap   /   ' .. exercise.name,
+        body = question and 'How did the exit feel? Check in Panel / Learn when parked.' or App.recallResult.note,
+        rank = 25 }, 7)
+    end
   end
 
   watchOthers(dt)
@@ -922,28 +1129,55 @@ local function frame(dt)
   if ready then
     popts.leadS, popts.gas, popts.brake = App.settings.leadS, s.gas, s.brake
     popts.callLeadS, popts.busy = App.settings.callLeadS, busy
+    popts.traffic = App.inTraffic
     local card, events = App.pilot:update(s.pos, inPits and 0 or s.speedMs, dt, popts)
     App.card = card
+    local active = card.cueCorner or card.brakeFor or card.corner
+    local k = active and active.index
+    local focus = App.settings.lessons and App.judged and (lap.plateauFocus or App.lesson.focus)
+    local function speakHere(turn)
+      return not Voice.calm or (turn and ((focus and turn.index == focus.k) or turn.index == App.fade.assist))
+    end
+    if App.helpButton then
+      local ok, down = pcall(App.helpButton.down, App.helpButton)
+      if ok and down and not App.helpHeld and k and not memory and not App.playbackHelp then
+        if App.fade:request(lap,k) then
+          App.helpTurn, App.helpAt = k, App.clock
+          App.pilot:reorient()
+        end
+      end
+      App.helpHeld = ok and down or false
+    end
+    if App.fade.assist and k ~= App.fade.assist then App.fade.assist = nil end
+    App.cueMode = App.fade:mode(lap,k)
+    if Voice.mode ~= App.cueMode then
+      App.tip,App.liveCue = nil,nil
+      Voice.setMode(App.cueMode)
+    end
+    reduced = App.cueMode ~= 'guided'
     for _, ev in ipairs(events) do
+      local eventMode = App.fade:mode(lap,ev.corner and ev.corner.index or k)
       if ev.kind == 'corner' then
-        if App.settings.voice then
-          Voice.say(ev.corner.severity .. '_' .. ev.corner.dir, vol)
-          for _, c in ipairs(ev.chain or {}) do Voice.say('then_' .. c.dir, vol) end
+        if App.settings.voice and eventMode ~= 'solo' then
+          Voice.say(ev.corner.severity .. '_' .. ev.corner.dir, vol, false, nil, true)
+          for _, c in ipairs(ev.chain or {}) do
+            if App.fade:mode(lap,c.index) ~= 'solo' then Voice.say('then_' .. c.dir, vol, false, nil, true) end
+          end
           -- The corner being worked on gets its instruction with the call.
-          local f = App.settings.lessons and App.judged and App.lesson.focus or nil
+          local f = focus or nil
           local r = f and S.remedy[f.id]
-          if r then
+          if r and not popts.traffic and f.streak == 0 then
             local here = f.k == ev.corner.index
             for _, c in ipairs(ev.chain or {}) do here = here or f.k == c.index end
-            if here then Voice.say(r.clip, vol, false, 5) end
+            if here and App.fade:mode(lap,f.k) == 'guided' then Voice.say(r.clip, vol, false, 2, nil, f.k, lap) end
           end
         end
       elseif ev.kind == 'brake' then
-        if App.settings.brakeSound then
+        if App.settings.brakeSound and (eventMode == 'guided' or eventMode == 'light') then
           Voice.say(App.settings.brakeBeep and 'beep' or 'brake', vol, true)
         end
       elseif ev.kind == 'throttle' then
-        if App.settings.throttleSound then Voice.say('throttle', vol, true) end
+        if App.settings.throttleSound and (not focus or speakHere(ev.corner or active)) and eventMode == 'guided' and not popts.traffic then Voice.say('throttle', vol, true) end
       end
     end
   end
@@ -952,11 +1186,12 @@ local function frame(dt)
   -- and speaks up while there is still time to do something about it.
   App.gauge = nil
   if ready and App.judged then
+    if popts.traffic or busy or not driving or not App.settings.liveCoach then App.liveCue = nil end
     local li = liveIn
     li.cell, li.pos, li.v, li.gas, li.brake = cell, s.pos, s.speedKmh, s.gas, s.brake
     li.x, li.z = s.x, s.z
-    li.busy = busy or inPits or not driving or App.settings.liveCoach ~= true
-      or (App.spot ~= nil and App.spot.traffic)
+    li.busy = reduced or (App.segIdx and App.fade:mode(lap,App.segIdx) ~= 'guided') or busy or inPits or not driving or App.settings.liveCoach ~= true
+      or App.inTraffic
     li.pilotCue = App.card and App.card.cue or nil
     li.turnCue, li.lineCue = App.settings.turnCue, App.settings.lineCue
     li.maxPerCorner = math.min(App.settings.beginner and 2 or config.live.maxPerCorner, App.tier or 1)
@@ -966,7 +1201,11 @@ local function frame(dt)
       local def = S.live[ev.id]
       App.liveCue = { id = ev.id, def = def, corner = ev.corner, untilT = App.clock + config.live.showS }
       App.liveCounts[ev.id] = (App.liveCounts[ev.id] or 0) + 1
-      if App.settings.voice then Voice.say(def.clip, vol, ev.urgent, 0.7) end
+      local focus = App.settings.lessons and (lap.plateauFocus or App.lesson.focus)
+      local key = type(ev.corner) == 'table' and ev.corner.index or ev.corner or App.segIdx
+      if App.settings.voice and (not Voice.calm or (focus and focus.k == key) or (key and App.fade.assist == key)) then
+        Voice.say(def.clip, vol, ev.urgent, 0.7)
+      end
     end
   end
 
@@ -983,14 +1222,20 @@ local function frame(dt)
         if not App.exitJudged then judgeCorner(was) end
         settleCorner(was)
       end
-      App.segIdx, App.exitJudged, App.offInSeg, App.trafficInSeg = k, false, false, false
+      App.segIdx, App.exitJudged, App.pendingCorner = k, false, nil
+      App.offInSeg, App.trafficInSeg = false, false
     end
+    -- Attribute the boundary frame to the segment we just entered.
+    if s.wheelsOut > config.lap.maxWheelsOut then App.offInSeg = true end
+    if popts.traffic then App.trafficInSeg = true end
     local es = k and App.coachPlan.exitSegs[k]
     if App.judged and es and driving and was == k and not App.exitJudged
         and U.forward(App.segs[k].from, cell, n) >= es.cells then
       App.exitJudged = true
       judgeCorner(k)
     end
+    local pass = App.pendingCorner
+    if pass and pass.drill and pass.drill.phase == 'wait' then settleCorner(k) end
   end
 
   -- Mistakes.
@@ -1003,6 +1248,9 @@ local function frame(dt)
     local ids = App.mistakes:update(ms, dt, mopts)
     if #ids > 0 then
       local corner = App.track and cornerNear(App.track, Track.cellAt(App.track, s.pos)) or nil
+      if corner and App.incidents and App.recorder.lap.invalid ~= 'drill' then
+        App.incidents:record(corner.index, ids, Study.lap(App), App.trafficInSeg or popts.traffic)
+      end
       for _, id in ipairs(ids) do
         App.mistakeCounts[id] = (App.mistakeCounts[id] or 0) + 1
         if corner then
@@ -1036,7 +1284,7 @@ function App.fetchSharedLap()
   local name = U.safeName(App.trackId) .. '__' .. U.safeName(App.carId) .. '.txt'
   Sim.httpGet(config.update.base .. config.update.laps .. name, function(err, status, body)
     if err or status ~= 200 or type(body) ~= 'string' then return end
-    local lap = Reference.fastest(body, App.n, 'shared')
+    local lap = Reference.fastest(body, App.n, 'shared', App.trackId, App.carId)
     if not lap or (App.sharedLap and App.sharedLap.timeMs <= lap.timeMs) then return end
     App.sharedLap = lap
     Sim.saveFile(App.reference:sharedPath(App.trackId, App.carId), body)
@@ -1084,7 +1332,6 @@ end
 
 local function step(dt)
   App.clock = App.clock + dt
-  Voice.update(dt)
   if App.state == 'init' then
     init()
     return
@@ -1093,6 +1340,13 @@ local function step(dt)
   if App.state == 'incompatible' then return end
   if App.state == 'sampling' then sample() end
   frame(dt)
+  App.returnCheck:update(App)
+  if App.returnCheck:waiting(App) then Voice.setMode('solo') end
+  -- Process the queue only after the crossing frame has applied its filter.
+  local before = Voice.played
+  Voice.update(dt)
+  local lap = App.recorder and App.recorder.lap
+  if lap and Voice.played > before then lap.calls = (lap.calls or 0)+1 end
 end
 
 -- Entry points called from PaceCoach.lua ------------------------------------
@@ -1107,7 +1361,7 @@ end
 -- empty (and, for the HUD, invisible) window.
 local function showError(where)
   pcall(function()
-    ui.text('PaceCoach could not draw the ' .. where .. '.')
+    ui.text('No Notes could not draw the ' .. where .. '.')
     local message = tostring(App.lastError or 'unknown error')
     while #message > 0 do
       ui.text(message:sub(1, 90))
@@ -1117,11 +1371,23 @@ local function showError(where)
   end)
 end
 
+local function hudWindow()
+  if App.returnCheck and App.returnCheck:invite(App,ui.windowSize().x,true) then return end
+  if App.diagnosis and App.diagnosis.pending and (App.car.speedKmh or 0) <= 1
+      and Sim.has['ui.button'] then
+    G.text('Read your lap in the Coach panel',16,10,10,G.colors.cyan)
+    return
+  end
+  Hud.draw(App)
+end
+
 function App.drawHud()
-  if not guard('hud', Hud.draw, App) then showError('HUD') end
+  if not guard('hud', hudWindow) then showError('HUD') end
 end
 
 local function mapWindow()
+  if App.returnCheck and App.returnCheck:waiting(App) then return end
+  if App.cueMode == 'solo' or App.support and App.support.mode == 'solo' then return end
   local win = ui.windowSize()
   if App.map then
     local highlight = App.card and App.card.ready and App.card.corner.index or nil
@@ -1141,6 +1407,7 @@ function App.drawPanel()
 end
 
 function App.draw3D()
+  if App.returnCheck and App.returnCheck:waiting(App) then return end
   guard('3d', Markers.draw, App)
 end
 

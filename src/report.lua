@@ -7,7 +7,39 @@ local U = require('src/util')
 
 local Report = {}
 
-local function delta(ms) return U.formatDelta(ms) .. ' s' end
+local function delta(ms) return ms and (U.formatDelta(ms) .. ' s') or '--' end
+
+local function independence(add, s)
+  local t = s.stats
+  add()
+  add('Driving solo  /  same car and track, including recent sessions')
+  add('  At the next line   ' .. s.next:gsub('^%l', string.upper) .. '. ' .. s.reason)
+  if t.attempts > 0 then
+    add(string.format('  Clean Solo laps    %d of %d recent attempts', t.clean, t.attempts))
+  else
+    add('  No Solo attempts yet.')
+  end
+  if t.soloMs then
+    add(string.format('  Last 3 clean Solo  %s median, %.3f s spread', U.formatLap(t.soloMs), t.spreadMs / 1000))
+    local function compare(label, baseline)
+      local d = t.soloMs - baseline
+      local reading = math.abs(d) <= baseline * .001 and 'steady'
+        or string.format('%.3f s %s', math.abs(d)/1000, d < 0 and 'faster' or 'slower')
+      add('  ' .. label .. '  ' .. U.formatLap(baseline) .. ' median. Solo now ' .. reading .. '.')
+    end
+    if t.previousMs then
+      compare('Previous 3 Solo  ', t.previousMs)
+      add(string.format('  Previous spread    %.3f s', t.previousSpreadMs / 1000))
+    else
+      add(string.format('  %d more clean Solo laps needed for a trend.', 6 - t.soloN))
+    end
+    if t.guidedMs then compare('Last 3 Guided    ', t.guidedMs) end
+  else
+    add(string.format('  %d more clean Solo laps needed for a median.', 3 - t.soloN))
+  end
+  if s.split then add('  ' .. s.split.text) end
+  add('  Traffic and skipped laps excluded. Compare similar tyres, fuel and conditions.')
+end
 
 -- d = {
 --   version, track, car, date,
@@ -20,7 +52,7 @@ local function delta(ms) return U.formatDelta(ms) .. ' s' end
 function Report.build(d)
   local out = {}
   local function add(text) out[#out + 1] = text or '' end
-  add('PaceCoach session report')
+  add('No Notes session report')
   add(string.format('version %s   %s', tostring(d.version), tostring(d.date or '')))
   add(string.format('track %s   car %s', tostring(d.track), tostring(d.car)))
   add()
@@ -36,17 +68,39 @@ function Report.build(d)
   if d.level then add(string.format('Pace level: %s, %.1f%% of the limit lap', d.level.name, d.level.ratio * 100)) end
   if d.licence then add('Licence: ' .. d.licence) end
   if d.stint then add(d.stint) end
+  if d.support then independence(add, d.support) end
+  if d.profile then add('  Driver   ' .. d.profile) end
+  if d.check then add('  Check    ' .. d.check) end
+  if d.school then add('  School   ' .. d.school) end
+  if d.identity then add('  Profile  ' .. d.identity) end
+  if d.predictions then add('  Reads    ' .. d.predictions) end
+  if d.refresher then add('  Practice ' .. d.refresher) end
 
   if d.focus then
     add()
     local tries = d.focus.tries or 0
     add(string.format('Working on: %s. %s (%d %s)', d.focus.corner, d.focus.text or '', tries, tries == 1 and 'try' or 'tries'))
+    if d.focus.proof then add('  Last pass: ' .. d.focus.proof) end
+    if d.focus.goal then add('  Goal: ' .. d.focus.goal) end
+  end
+  if d.study then
+    local r = d.study
+    add()
+    add(string.format('What to learn at %s  /  %s', r.name, r.title))
+    if not r.incident then
+      add(string.format('  %s, %s. Seen on %d of %d comparable passes.', r.reference, r.split, r.count, r.total))
+    end
+    add('  Observed    ' .. r.observed)
+    add('  Why         ' .. r.why)
+    add('  Try         ' .. r.experiment)
+    add('  Check       ' .. r.check)
   end
   if d.fixed and #d.fixed > 0 then
     add()
     add('Sorted this session:')
     for _, f in ipairs(d.fixed) do
-      add(string.format('  %s   %s to %s', f.corner, delta(f.fromMs), delta(f.toMs)))
+      local change = f.fromMs and (delta(f.fromMs) .. ' to ' .. delta(f.toMs)) or 'clean again'
+      add('  ' .. f.corner .. '   ' .. change)
     end
   end
   if d.corners and #d.corners > 0 then

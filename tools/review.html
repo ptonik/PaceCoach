@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No Notes · Review a session</title>
+<style>
+:root { color-scheme:dark; font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:#f5f6f7; background:#0c0e10; --line:#303438; --muted:#a4acb5; --yellow:#ffda54 }
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column }
+main { margin:auto; padding:40px 22px; width:min(660px,100%); text-wrap:pretty }
+h1 { display:flex; align-items:center; gap:9px; line-height:1; font-family:inherit;
+  font-size:25px; font-style:italic; font-weight:950; letter-spacing:-.05em; margin:0 0 42px }
+h1 svg, code { color:var(--yellow) }
+h2 { font-size:clamp(35px,6.6vw,52px); line-height:1.04; letter-spacing:-.05em; margin:0 }
+p { color:var(--muted); margin:14px 0; max-width:55ch }
+code { font:14px Consolas,monospace; overflow-wrap:anywhere }
+.drop { margin:30px 0 20px; padding:34px 20px; text-align:center; background:#15181b;
+  border-radius:12px; border:1px dashed #596066 }
+.drop p { margin:10px auto 0; font-size:14px }
+[data-drag] .drop, .drop:hover { border-color:var(--yellow); background:#1b1d1b }
+button { font-family:inherit; font-size:16px; font-weight:650; color:#141615;
+  background:var(--yellow); min-height:46px; border:0; border-radius:6px; cursor:pointer; padding:0 20px }
+button:hover { background:#ffe583 }
+button:focus-visible { outline:2px solid white; outline-offset:3px }
+small { color:var(--muted); font-size:13px }
+#message { color:#ff8b79; font-weight:600 }
+aside { padding:7px max(16px,calc((100vw - 1196px)/2)); font-size:13px; color:var(--muted);
+  display:flex; gap:16px; align-items:center; border-bottom:1px solid var(--line); background:#101214 }
+#session { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#warning { color:#ffda54 }
+aside button { min-height:32px; font-size:13px; background:#24292c; color:#eee; padding:0 10px }
+aside button:hover { color:var(--yellow); background:#303438 }
+iframe { flex:1; width:100%; min-height:0; border:0 }
+@media (max-width:660px) { aside {flex-wrap:wrap; gap:4px} #warning:not(:empty) {order:1; width:100%} }
+</style>
+</head>
+<body>
+<main id="start">
+  <h1><svg width="37" height="24" viewBox="0 0 37 24" fill="currentColor" aria-hidden="true">
+    <path d="M8 2h7L7 22H0zm11 0h7l-8 20h-7zm11 0h7l-8 20h-7z"/>
+  </svg>No Notes</h1>
+  <h2>Where did the time go?</h2>
+  <p>Replay your laps, compare pedal traces and see how your pace holds up with less help.</p>
+  <div class="drop">
+    <input hidden multiple type="file" id="files" accept=".txt">
+    <button id="open" type="button">Choose a session</button>
+    <p>Or drop a <code>.session.txt</code> file here.</p>
+    <p>Include the matching <code>.txt</code> for a teacher ghost.</p>
+    <p role="alert" id="message" hidden></p>
+  </div>
+  <small>Find new and older sessions in <code>Documents\Assetto Corsa\PaceCoach</code>. Finish a lap with session logging on to create a recording. Your laps stay on this device.</small>
+  <noscript>Enable JavaScript to read your session locally.</noscript>
+</main>
+<aside id="bar" hidden>
+  <span id="session"></span><span id="warning" role="status"></span>
+  <button type="button" id="another">Open another session</button>
+</aside>
+<iframe hidden title="No Notes session replay" id="viewer" sandbox="allow-scripts allow-downloads"></iframe>
+<script>
+/*READER*/
+const player = /*PLAYER*/'';
+const version = /*VERSION*/'';
+const preload = /*PRELOAD*/null;
+const el = id => document.getElementById(id);
+const utf8 = data => new TextDecoder().decode(Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+
+function show(sessionText, pairText) {
+  const { replay, car, track, warning } = readSession(sessionText, pairText, version);
+  const html = reviewDocument(utf8(player), replay);
+  el('session').textContent = track + '  /  ' + car;
+  el('warning').textContent = warning;
+  el('start').hidden = true;
+  el('viewer').hidden = el('bar').hidden = false;
+  el('viewer').srcdoc = html;
+  el('viewer').focus();
+}
+
+function problem(error) {
+  el('message').textContent = error.message;
+  el('message').hidden = false;
+}
+
+async function openFiles(files) {
+  try {
+    const sessions = files.filter(f => /\.session\.txt$/i.test(f.name));
+    if (sessions.length !== 1 || files.length > 2) throw new Error('Choose one .session.txt and, optionally, one teacher file.');
+    if (files.some(f => f.size > maxFileSize)) throw new Error('Choose files up to 12 MB each.');
+    const [main] = sessions, pair = files.find(f => f !== main);
+    const [sessionText, pairText] = await Promise.all([main.text(), pair?.text()]);
+    show(sessionText, pairText);
+  } catch (error) { problem(error); }
+}
+
+el('open').onclick = () => el('files').click();
+el('files').onchange = e => { openFiles([...e.target.files]); e.target.value = ''; };
+el('another').onclick = () => {
+  el('viewer').hidden = el('bar').hidden = el('message').hidden = true;
+  el('viewer').removeAttribute('srcdoc');
+  el('start').hidden = false;
+  el('open').focus();
+};
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.dataset.drag = ''; });
+document.addEventListener('dragleave', () => { delete document.body.dataset.drag; });
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  delete document.body.dataset.drag;
+  if (!el('start').hidden) openFiles([...e.dataTransfer.files]);
+});
+try {
+  if (!player) throw new Error('Use Review latest session.bat or open Review No Notes.html from the extracted release.');
+  if (preload) show(utf8(preload[0]), preload[1] ? utf8(preload[1]) : null);
+} catch (error) { problem(error); }
+</script>
+</body>
+</html>

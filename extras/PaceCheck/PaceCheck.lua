@@ -1,4 +1,4 @@
--- PaceCheck: a tiny app that reports why PaceCoach shows nothing.
+-- PaceCheck: a tiny app that reports why No Notes shows nothing.
 -- It uses only the most basic calls, and guards every one of them.
 
 local lines = {}
@@ -30,7 +30,7 @@ end
 
 if apps then
   say('')
-  say('Folders in it whose name contains "pace":')
+  say('No Notes uses the PaceCoach folder. Matching folders:')
   local found = {}
   local ok, err = pcall(function()
     io.scanDir(apps, '*', function(name, attributes)

@@ -5,6 +5,7 @@ local G = require('src/gfx')
 local S = require('src/strings')
 local U = require('src/util')
 local config = require('src/config')
+local Support = require('src/support')
 
 local Hud = {}
 local C = G.colors
@@ -18,7 +19,11 @@ local function statusCard(text, W, s)
   local lines = wrap(text, size, W - 28 * s)
   local h = (36 + #lines * 21) * s
   G.rect(0, 0, W, h, C.cardBg, 10 * s)
-  G.text('PaceCoach ' .. config.version, 12 * s, 14 * s, 8 * s, C.dim)
+  for i = 0, 2 do
+    local x = (15 + 5 * i) * s
+    G.line(x, 19 * s, x + 4 * s, 9 * s, C.yellow, 3 * s)
+  end
+  G.text('No Notes ' .. config.version, 12 * s, 37 * s, 8 * s, C.dim)
   for i, line in ipairs(lines) do
     G.text(line, size, 14 * s, (26 + (i - 1) * 21) * s, C.white)
   end
@@ -26,6 +31,7 @@ local function statusCard(text, W, s)
 end
 
 local function distanceText(m)
+  if m > 0 and m < 2.5 then return '<5 m' end
   if m >= 100 then return string.format('%d m', U.round(m / 10) * 10) end
   return string.format('%d m', U.round(m / 5) * 5)
 end
@@ -47,105 +53,127 @@ end
 
 local CUE_BG = { brake = C.brakeBg, lift = C.liftBg, throttle = C.goodBg, info = C.infoBg }
 
+-- The manoeuvre and the distance each own a fixed column. In a linked
+-- corner the cue can belong to a different bend from the next apex.
 local function cornerCard(app, W, s)
-  local card = app.card
-  local c = card.corner
-  local h = 108 * s
-  -- A live coaching cue takes the card over for a moment, unless the
-  -- co-driver's own brake or throttle call is up.
+  local card, spot = app.card, app.spot
+  local traffic = app.inTraffic or (spot and (spot.traffic or spot.left or spot.right))
+  local mode = app.cueMode or (app.support and app.support.mode) or 'guided'
+  local memory, route, light = mode == 'memory', mode == 'route', mode == 'light'
+  local cue = card.cue
+  if memory or route or (light and cue == 'throttle') then cue = nil end
+  if traffic and cue == 'throttle' then cue = nil end
   local live = app.liveCue
-  if card.cue or not (live and app.clock < live.untilT) then live = nil end
-  local bg = C.cardBg
-  if card.cue then
-    bg = CUE_BG[card.cue] or C.cardBg
-  elseif live then
-    bg = CUE_BG[live.def.tone] or C.cardBg
+  if mode ~= 'guided' or cue or traffic or app.lost or not (live and app.clock < live.untilT) then live = nil end
+  local c = (live and live.corner) or (cue and card.cueCorner) or card.corner
+  local tone = cue or (live and live.def.tone)
+  local ink = tone and tone ~= 'brake' and C.ink or C.white
+  local accent = G.severityColor[c.severity] or C.white
+  local h, right, x = 112 * s, W - 16 * s, 106 * s
+  G.rect(0, 0, W, h, CUE_BG[tone] or C.cardBg, 7 * s)
+  G.rect(8 * s, 8 * s, 92 * s, h - 8 * s, tone and C.ink or accent, 4 * s)
+  local tileInk = tone and C.white or C.ink
+  G.cornerArrow(18 * s, 13 * s, 64 * s, c.dir, c.severity, tileInk)
+  local tile = c.tag or c.name
+  G.textCenter(tile, G.fitSize(tile, 16 * s, 74 * s), 50 * s, 79 * s, tileInk)
+
+  local tag = S.severity[c.severity] .. ' ' .. S.dir[c.dir]
+  local side
+  if spot and (spot.left or spot.right) then
+    side = (spot.left and spot.right and S.spot.threeWide or spot.left and S.spot.carLeft or S.spot.carRight).text
+    if spot.left then G.rect(0, 0, 7 * s, h, C.red) end
+    if spot.right then G.rect(W - 7 * s, 0, W, h, C.red) end
   end
-  G.rect(0, 0, W, h, bg, 10 * s)
-
-  local shown = live and live.corner or c
-  local sevColor = G.severityColor[shown.severity] or C.white
-  G.cornerArrow(10 * s, 8 * s, 78 * s, shown.dir, shown.severity, (card.cue or live) and C.white or sevColor)
-
-  local x, right = 100 * s, W - 14 * s
-  local title = S.severity[c.severity] .. ' ' .. S.dir[c.dir]
-  if live then
-    G.text(shown.name .. '  ' .. S.severity[shown.severity] .. ' ' .. S.dir[shown.dir], 16 * s, x, 7 * s, C.white)
-    local size = G.fitSize(live.def.text, 44 * s, right - x)
-    G.text(live.def.text, size, x, 22 * s + (44 * s - size) * 0.5, C.white)
-    local hint = live.def.hint
+  if tone then
+    -- No competing diagnosis or secondary countdown while acting.
+    local context = c.nickname and not side and (tag .. '   /   ' .. c.nickname) or tag
+    G.text(context, G.fitSize(context, 15 * s, right-x), x, 9 * s, ink)
+    if side then G.textRight(side, 15 * s, right, 9 * s, ink) end
+    local action = live and live.def.text or S.cue[cue]
+    local size = G.fitSize(action, 46 * s, right - x - 5 * s)
+    G.text(action, size, x, 27 * s + (46 * s - size) / 2, ink)
+    local hint = live and live.def.hint
     if hint and hint ~= '' then
       hint = string.format(hint, S.who[app.coachLabel] or 'the benchmark')
-      G.text(hint, G.fitSize(hint, 13 * s, right - x), x, 68 * s, C.white)
+      G.text(hint, G.fitSize(hint, 14 * s, right - x), x, 83 * s, ink)
+    elseif mode == 'guided' and card.target and card.target.minKmh and c == card.corner and cue ~= 'throttle' then
+      G.text(gearText(card.target.gear) .. ' gear, ' .. speedText(card.target.minKmh, app.settings.mph),
+        16 * s, x, 81 * s, ink)
     end
-  elseif card.cue then
-    -- The cue word takes over the big line; the corner moves to the small one.
-    local forCorner = (card.cue ~= 'throttle' and card.brakeFor) or c
-    G.text(forCorner.name .. '  ' .. S.severity[forCorner.severity] .. ' ' .. S.dir[forCorner.dir],
-      16 * s, x, 7 * s, C.white)
-    G.text(S.cue[card.cue], 44 * s, x, 22 * s, C.white)
+    return h + 4 * s, true
+  end
+
+  local source = app.coachLabel or 'estimate'
+  local label = (S.benchmark[source] or source):upper()
+  if app.roughLap and not app.best and not app.benchmark then label = S.hud.practice end
+  if memory then label = 'MEMORY LAP'
+  elseif route then label = 'ROUTE'
+  elseif light then label = 'LIGHT' end
+  G.mark(x + 2 * s, 13 * s, s, accent)
+  if c.nickname and not side then
+    local text = mode == 'guided' and c.nickname or (label .. '   /   ' .. c.nickname)
+    G.text(text, G.fitSize(text, 15*s, right-x-26*s), x+26*s, 8*s, C.yellow)
   else
-    G.text(c.name, 16 * s, x, 7 * s, C.dim)
-    G.text(title, 28 * s, x, 25 * s, C.white)
-    local dist = distanceText(card.distStartM)
-    if card.phase == 'exit' then
-      dist = S.status.exit
-    elseif card.inCorner then
-      dist = S.status.now
-    end
-    G.textRight(dist, 26 * s, right, 26 * s, C.white)
+    G.text(label, 12 * s, x + 26 * s, 10 * s, C.dim)
+  end
+  if side then G.textRight(side, 14 * s, right, 8 * s, C.red) end
+  local dist = card.phase == 'exit' and S.status.exit or card.inCorner and S.status.now or distanceText(card.distStartM)
+  local dsize = G.fitSize(dist, 29 * s, 102 * s)
+  local size = G.fitSize(tag, 29 * s, right - x - 113 * s)
+  G.text(tag, size, x, 26 * s + (29 * s - size) / 2, C.white)
+  G.textRight(dist, dsize, right, 26 * s + (29 * s - dsize) / 2, C.white)
+
+  if memory or route then
+    local nextMode = app.support.next
+    local note = route and 'Directions only' or 'Memory lap'
+    if memory and app.recall then note = 'Route only   /   ' .. app.recall.name .. ' exit check' end
+    if route and app.support.mode == mode and nextMode ~= mode then note = Support.names[nextMode] .. ' at the next timing line' end
+    G.text(note, G.fitSize(note,15*s,right-x), x, 70 * s, C.dim)
+    return h + 4 * s, true
+  end
+  local tg, target = card.target
+  if light then
+    target = 'Directions and braking'
+  elseif tg and tg.minKmh then
+    target = gearText(tg.gear) .. ' gear, ' .. speedText(tg.minKmh, app.settings.mph)
+  elseif not app.settings.beginner and card.estKmh and card.estKmh > 0 then
+    target = '~' .. speedText(card.estKmh, app.settings.mph) .. ' ' .. S.status.estimate
+  end
+  local nextTurn = card.nextCorner
+  local follow
+  if not light and nextTurn and (not app.fade or app.fade:mode(app.recorder.lap,nextTurn.index) ~= 'solo') and (card.phase == 'exit' or (card.nextGapM or math.huge) <= 250) then
+    follow = S.status.thenWord .. ' ' .. (nextTurn.tag or nextTurn.name) .. ' ' .. cornerWords(nextTurn)
+    if card.phase == 'exit' then follow = follow .. ' in ' .. distanceText(card.nextGapM or 0) end
+  end
+  local tx = x
+  if target then
+    G.text(target, 16 * s, x, 61 * s, C.white)
+    tx = x + G.textWidth(target, 16 * s) + 16 * s
+  end
+  if follow then
+    local fit = G.fitSize(follow, 15 * s, right - tx)
+    if fit >= 12 * s then G.text(follow, fit, tx, 62 * s, C.dim) end
   end
 
-  -- Second line: the target for this corner, then what follows it.
-  -- With a benchmark the target is real (gear and slowest speed); without
-  -- one it is an estimate and only shown on the advanced HUD.
-  if not card.cue and not live then
-    local target, real = nil, false
-    local tg = card.target
-    if tg and tg.minKmh then
-      target = gearText(tg.gear) .. ' gear, ' .. speedText(tg.minKmh, app.settings.mph)
-      real = true
-    elseif not app.settings.beginner and card.estKmh and card.estKmh > 0 then
-      target = '~' .. speedText(card.estKmh, app.settings.mph) .. ' ' .. S.status.estimate
-    end
-    local follow
-    local nxt = card.nextCorner
-    if nxt and card.phase == 'exit' then
-      follow = S.status.thenWord .. ' ' .. nxt.name .. ' ' .. cornerWords(nxt)
-        .. ' in ' .. distanceText(card.nextGapM or 0)
-    elseif nxt and (card.nextGapM or math.huge) <= 250 then
-      follow = S.status.thenWord .. ' ' .. nxt.name .. ' ' .. cornerWords(nxt)
-    end
-    local size, tx = 15 * s, x
-    if target then
-      G.text(target, size, tx, 61 * s, real and C.white or C.dim)
-      tx = tx + G.textWidth(target, size) + 14 * s
-    end
-    if follow and tx + G.textWidth(follow, size) <= right then
-      G.text(follow, size, tx, 61 * s, C.dim)
-    end
-  end
-
-  -- The spotter: a red edge on the side where a car is alongside.
-  local spot = app.spot
-  if spot and spot.left then G.rect(0, 0, 9 * s, h, C.red, 4 * s) end
-  if spot and spot.right then G.rect(W - 9 * s, 0, W, h, C.red, 4 * s) end
-
-  -- Countdown bar to the brake point, with the distance written beside it.
-  local bx0, bx1, by = x, right - 126 * s, 88 * s
-  G.rect(bx0, by, bx1, by + 10 * s, C.barBg, 5 * s)
-  if card.distBrakeM and card.cue ~= 'throttle' then
+  -- A ten-block countdown to the next action. Clear it once the driver
+  -- is already doing it, even when the predicted point slides forwards.
+  local already = (app.car.brake or 0) >= config.pilot.brakingOn
+    or (card.approach == 'lift' and (app.car.gas or 1) < config.pilot.liftedGas)
+  if not already and card.distBrakeM and card.distBrakeM > 0 and card.phase ~= 'exit' then
     local frac = 1 - U.clamp(card.distBrakeM / config.pilot.brakeBarM, 0, 1)
-    local color = (frac > 0.75) and C.red or ((frac > 0.4) and C.orange or C.yellow)
-    if card.cue then color = C.white end
-    if frac > 0.02 then
-      G.rect(bx0, by, bx0 + (bx1 - bx0) * frac, by + 10 * s, color, 5 * s)
-    end
-    if not card.cue and not live and card.distBrakeM > 0 then
-      G.textRight('brake in ' .. distanceText(card.distBrakeM), 14 * s, right, 83 * s, C.dim)
+    local lift = card.approach == 'lift'
+    local color = lift and C.yellow or frac > 0.75 and C.red or frac > 0.4 and C.orange or C.yellow
+    local text = (lift and S.hud.liftIn or S.hud.brakeIn) .. distanceText(card.distBrakeM)
+    G.textRight(text, G.fitSize(text, 15 * s, 128 * s), right, 85 * s, color)
+    local step = (right - x - 132 * s) / 10
+    for i = 0, 9 do
+      local a, b = x + step * i, x + step * (i + 1) - 3 * s
+      local fill = U.clamp(frac * 10 - i, 0, 1)
+      G.rect(a, 91 * s, b, 99 * s, C.barBg, s)
+      if fill > 0 then G.rect(a, 91 * s, a + (b - a) * fill, 99 * s, color, s) end
     end
   end
-  return h + 6 * s
+  return h + 4 * s, traffic
 end
 
 -- The corner ahead as a strip, from a little before the brake point to the
@@ -155,6 +183,7 @@ end
 local function cornerStrip(app, W, s, y)
   local plan, k = app.coachPlan, app.segIdx
   if not (app.settings.cornerStrip and plan and k and app.track) then return y end
+  if app.fade and app.fade:mode(app.recorder.lap, k) ~= 'guided' then return y end
   local sl, tg, seg = plan.exitSlices[k], plan.exitTargets[k], app.segs[k]
   if not (sl and tg and seg) then return y end
   local track = app.track
@@ -167,12 +196,14 @@ local function cornerStrip(app, W, s, y)
   local span = sl.dist[j1] - sl.dist[j0]
   if span <= 0 then return y end
 
-  local h = 70 * s
+  local h = 74 * s
   G.rect(0, y, W, y + h, C.cardBg, 8 * s)
-  local left, right = 14 * s, W - 14 * s
+  local left, right = 56 * s, W - 16 * s
   local function X(j) return left + (right - left) * (sl.dist[j] - sl.dist[j0]) / span end
   local laneH = 17 * s
-  local brakeTop, gasTop = y + 18 * s, y + 18 * s + laneH + 5 * s
+  local brakeTop, gasTop = y + 26 * s, y + 26 * s + laneH + 5 * s
+  G.text(S.hud.brake, 11 * s, 10 * s, brakeTop + 2 * s, C.red)
+  G.text(S.hud.gas, 11 * s, 10 * s, gasTop + 2 * s, C.green)
   G.rect(left, brakeTop, right, brakeTop + laneH, C.barBg, 2 * s)
   G.rect(left, gasTop, right, gasTop + laneH, C.barBg, 2 * s)
 
@@ -203,20 +234,15 @@ local function cornerStrip(app, W, s, y)
   end
 
   -- Marks, and where the car is.
+  local lastMark = -math.huge
   local function mark(j, letter)
     if not j or j < j0 or j > j1 then return end
     local x = X(j)
-    G.rect(x - 0.5 * s, y + 14 * s, x + 0.5 * s, gasTop + laneH, C.faint, 0)
-    G.text(letter, 11 * s, x - 3 * s, y + 2 * s, C.dim)
+    if x < lastMark + 14 * s then return end
+    lastMark = x
+    G.rect(x - 0.5 * s, y + 21 * s, x + 0.5 * s, gasTop + laneH, C.faint, 0)
+    G.textCenter(letter, 11 * s, x, y + 5 * s, C.dim)
   end
-  local info = app.live and app.live.info[k]
-  mark(tg.brakeStartJ, 'B')
-  mark(info and info.turnCell and (U.forward(seg.from, info.turnCell, n) + 1) or tg.sJ, 'T')
-  mark(tg.minJ, 'A')
-  mark(tg.eJ, 'X')
-  local xCar = X(math.min(jCar, j1))
-  G.rect(xCar - s, y + 14 * s, xCar + s, gasTop + laneH + 2 * s, C.white, 0)
-
   -- The number that matters most: the slowest speed, before and after.
   local note
   if plan.estimated then
@@ -227,30 +253,61 @@ local function cornerStrip(app, W, s, y)
     local diff = lap.v[tg.minCell] - tg.minKmh
     note = string.format('apex %+d %s', U.round(app.settings.mph and diff * 0.621371 or diff), app.settings.mph and 'mph' or 'km/h')
   end
-  if note then G.text(note, 12 * s, left, y + 2 * s, C.white) end
+  if note then
+    G.text(note, 12 * s, 10 * s, y + 4 * s, C.white)
+    lastMark = 10 * s + G.textWidth(note, 12 * s)
+  end
+  local info = app.live and app.live.info[k]
+  mark(tg.brakeStartJ, 'B')
+  mark(info and info.turnCell and (U.forward(seg.from, info.turnCell, n) + 1) or tg.sJ, 'T')
+  mark(tg.minJ, 'A')
+  mark(tg.eJ, 'X')
+  local xCar = X(math.min(jCar, j1))
+  G.rect(xCar - s, y + 20 * s, xCar + s, gasTop + laneH + 2 * s, C.white, 0)
   return y + h + 6 * s
 end
 
 -- The instruction for the corner being worked on, shown while it is the
 -- next corner.
 local function focusRow(app, W, s, y)
-  local f = app.settings.lessons and app.judged and app.lesson and app.lesson.focus
+  local lap = app.recorder and app.recorder.lap
+  local f = app.settings.lessons and app.judged and app.lesson and ((lap and lap.plateauFocus) or app.lesson.focus)
   local card = app.card
   if not (f and card and card.ready and card.phase ~= 'exit' and card.corner.index == f.k) then return y end
-  local text = app.remedyText(f.id, f.value)
+  if (f.id == 'brakeEarly' or f.id == 'brakeLate') and
+      (card.inCorner or (app.car.brake or 0) >= config.pilot.brakingOn) then return y end
+  local text = app.focusText(f)
   if not text then return y end
-  local h = 28 * s
+  local h = 36 * s
   G.rect(0, y, W, y + h, C.focusBg, 8 * s)
-  G.text(S.lesson.focus, 13 * s, 14 * s, y + 7 * s, C.cyan)
-  local tx = 14 * s + G.textWidth(S.lesson.focus, 13 * s) + 12 * s
-  local size = G.fitSize(text, 15 * s, W - 14 * s - tx)
-  G.text(text, size, tx, y + 5 * s + (15 * s - size) * 0.5, C.white)
+  local label = S.lesson.focus
+  if app.drill and app.drill.k == f.k and app.drill.phase == 'run' then
+    label = app.drill.attempts == 1 and string.format(S.drill.start, card.corner.name)
+      or string.format(S.drill.try, app.drill.attempts)
+  end
+  G.text(label, 13 * s, 14 * s, y + 10 * s, C.cyan)
+  local tx = 14 * s + G.textWidth(label, 13 * s) + 12 * s
+  local needed = not f.push and not f.steady and not f.resume and config.lesson.masterStreak or 0
+  local size = G.fitSize(text, 16 * s, W - (14 + 14 * needed) * s - tx)
+  G.text(text, size, tx, y + 8 * s + (16 * s - size) * 0.5, C.white)
+  -- A planned cue is not a displayed cue. Clipped rows stay out of exposure counts.
+  if y+h <= ui.windowSize().y then
+    if lap and lap.plateauFocus then
+      lap.coached = lap.coached or {}
+      lap.coached[f.k] = true
+    end
+    if app.onInstruction then app.onInstruction('hud', f.k, text) end
+  end
+  for i = 1, needed do
+    local cx = W - (16 + (needed - i) * 13) * s
+    G.dot(cx, y + 18 * s, 4 * s, i <= f.streak and C.green or C.faint)
+    if i > f.streak then G.dot(cx, y + 18 * s, 2.5 * s, C.ink) end
+  end
   return y + h + 6 * s
 end
 
 -- Speed against the benchmark at this very point of the track: the bar
--- grows to the right in green when you are faster, to the left in red when
--- you are slower.
+-- grows towards the faster side. More speed is not always a better line.
 local PACE_FULL_KMH = 30
 local function paceRow(app, W, s, y)
   local g = app.gauge
@@ -266,10 +323,10 @@ local function paceRow(app, W, s, y)
   local frac = U.clamp(g.dv / PACE_FULL_KMH, -1, 1)
   local color = C.dim
   if frac > 0.07 then
-    color = C.green
+    color = C.cyan
     G.rect(mid, top, mid + (x1 - mid) * frac, bottom, color, 3 * s)
   elseif frac < -0.07 then
-    color = C.red
+    color = C.cyan
     G.rect(mid + (mid - x0) * frac, top, mid, bottom, color, 3 * s)
   end
   G.rect(mid - s, y + 5 * s, mid + s, y + 19 * s, C.white, 0)
@@ -302,17 +359,19 @@ local function deltaRow(app, W, s, y)
   local h = 30 * s
   G.rect(0, y, W, y + h, C.cardBg, 8 * s)
   local x = 14 * s
-  if app.deltaMs then
-    G.text(U.formatDelta(app.deltaMs), 20 * s, x, y + 3 * s, (app.deltaMs <= 0) and C.green or C.red)
-    G.text('to your best', 12 * s, x + 74 * s, y + 9 * s, C.dim)
-    x = x + 160 * s
+  local function split(ms, label)
+    local text = U.formatDelta(ms)
+    local color = math.abs(ms) < 5 and C.white or ms < 0 and C.green or C.red
+    local size = G.fitSize(text, 20 * s, 66 * s)
+    G.text(text, size, x, y + 3 * s + (20 * s - size) / 2, color)
+    G.text(label, G.fitSize(label, 12 * s, 78 * s), x + 72 * s, y + 9 * s, C.dim)
+    x = x + 155 * s
   end
-  if app.benchDeltaMs then
-    G.text(U.formatDelta(app.benchDeltaMs), 20 * s, x, y + 3 * s, (app.benchDeltaMs <= 0) and C.green or C.red)
-    G.text('to ' .. (S.benchmark[app.benchLabel] or 'benchmark'), 12 * s, x + 74 * s, y + 9 * s, C.dim)
-  end
-  local shown = best or bench
-  G.textRight((best and 'best ' or 'teacher ') .. U.formatLap(shown.timeMs), 14 * s, W - 14 * s, y + 7 * s, C.dim)
+  if app.deltaMs then split(app.deltaMs, 'to your best') end
+  local name = S.benchmark[app.benchLabel] or 'benchmark'
+  if app.benchDeltaMs then split(app.benchDeltaMs, 'to ' .. name) end
+  local time = (best and 'best' or name) .. ' ' .. U.formatLap((best or bench).timeMs)
+  G.textRight(time, G.fitSize(time, 14 * s, W - x - 14 * s), W - 14 * s, y + 7 * s, C.dim)
   return y + h + 6 * s
 end
 
@@ -337,7 +396,8 @@ local function pedalRow(app, W, s, y)
   end
   G.text('you', 12 * s, 14 * s, y + 4 * s, C.white)
   bars(y + 7 * s, app.car.brake, app.car.gas, true)
-  G.text(S.benchmark[app.benchLabel] or 'benchmark', 12 * s, 14 * s, y + 20 * s, C.dim)
+  local name = S.benchmark[app.benchLabel] or 'benchmark'
+  G.text(name, G.fitSize(name, 12 * s, labelW - 5 * s), 14 * s, y + 20 * s, C.dim)
   bars(y + 23 * s, app.ghostBrake, app.ghostGas, false)
   return y + h + 6 * s
 end
@@ -351,14 +411,35 @@ local function tipCard(app, W, s, y)
     tip.wrapW = W
   end
   local h = (34 + #tip.lines * 19) * s
-  G.rect(0, y, W, y + h, tip.good and C.goodBg or C.tipBg, 10 * s)
+  G.rect(0, y, W, y + h, C.tipBg, 5 * s)
+  local accent = tip.good and C.green or C.yellow
+  G.rect(0, y + 6 * s, 4 * s, y + h - 6 * s, accent, 2 * s)
   local title = tip.title
   if tip.where then title = tip.where .. '  ' .. title end
-  G.text(title, 18 * s, 14 * s, y + 6 * s, tip.good and C.white or C.yellow)
+  G.text(title, G.fitSize(title, 18 * s, W - 30 * s), 14 * s, y + 6 * s, accent)
   for i, line in ipairs(tip.lines) do
-    G.text(line, size, 14 * s, y + (32 + (i - 1) * 19) * s, C.white)
+    G.text(line, G.fitSize(line, size, W - 28 * s), 14 * s, y + (32 + (i - 1) * 19) * s, C.white)
   end
   return y + h + 6 * s
+end
+
+-- No map, arrows, racing line, deltas or instructional text on Solo laps.
+-- Leave room for the spotter even if the driver has voice switched off.
+local function soloCard(app, W, s)
+  local spot = app.spot
+  local side = spot and (spot.left or spot.right)
+  local label = app.settings.spotter and 'Spotter only' or 'Coach off'
+  if app.support.mode ~= 'solo' then
+    label = 'Quiet corner'
+  elseif app.support.next ~= 'solo' then label = Support.names[app.support.next] .. ' at the next line' end
+  if side then
+    label = (spot.left and spot.right and S.spot.threeWide or spot.left and S.spot.carLeft or S.spot.carRight).text
+  end
+  G.rect(0, 0, W, 42 * s, side and C.brakeBg or C.cardBg, 6 * s)
+  G.mark(16 * s, 16 * s, s, side and C.white or C.green)
+  G.text(app.support.mode == 'solo' and 'SOLO' or 'QUIET', 16 * s, 43 * s, 10 * s, C.white)
+  G.textRight(label, (side and 21 or 15) * s, W - 15 * s, (side and 7 or 11) * s, side and C.white or C.dim)
+  if app.lastError then G.text(S.status.error, 13 * s, 10 * s, 46 * s, C.red) end
 end
 
 function Hud.draw(app)
@@ -366,8 +447,11 @@ function Hud.draw(app)
   local W = win.x
   if W < 60 then return end
   local s = W / 460
-  local y
+  local y, urgent
 
+  local support = app.support
+  local mode = app.cueMode or support and support.mode or 'guided'
+  if app.state == 'ready' and mode == 'solo' then return soloCard(app, W, s) end
   if app.state == 'incompatible' then
     y = statusCard(S.status.incompatible, W, s)
   elseif app.state == 'init' or app.state == 'sampling' then
@@ -378,30 +462,59 @@ function Hud.draw(app)
   elseif not app.track or #app.track.corners == 0 then
     y = statusCard(S.status.noCorners, W, s)
   elseif app.card and app.card.ready then
-    y = cornerCard(app, W, s)
+    y, urgent = cornerCard(app, W, s)
   else
     y = statusCard(S.status.loading, W, s)
   end
 
-  if app.card and app.card.ready and app.state == 'ready' then
-    y = cornerStrip(app, W, s, y)
-    y = focusRow(app, W, s, y)
-    y = paceRow(app, W, s, y)
-    y = sourceRow(app, W, s, y)
+  if support and mode ~= 'guided' then
+    if support.mode == mode and mode == 'light' and support.next ~= support.mode and not urgent then
+      G.text(Support.names[support.next] .. ' at the next line', 14 * s, 12 * s, y, C.yellow)
+    end
+    if app.lastError then G.text(S.status.error, 13 * s, 10 * s, y + 20 * s, C.red) end
+    return
   end
-  -- On a big screen the default window is far too small to read at speed.
-  if W < 600 and app.clock < 45 and app.settings.sizeHint ~= false then
+  local ready = app.card and app.card.ready and app.state == 'ready'
+  local simple = app.settings.beginner
+  local tip = app.settings.showTips and app.tip and app.clock < app.tip.untilT
+  local focus, before = false, y
+  if ready and not urgent and support and support.next ~= support.mode and not app.settings.repeatCorner
+      and (app.car.lapTimeMs or 0) < 6500 then
+    G.rect(0, y, W, y + 34 * s, C.focusBg, 6 * s)
+    G.text(Support.names[support.next] .. ' at the next timing line', 16 * s, 14 * s, y + 6 * s, C.cyan)
+    y = y + 38 * s
+    focus = true
+  elseif ready and not urgent then
+    y = focusRow(app, W, s, y)
+    focus = y > before
+  end
+  -- First priority is the driving cue, then this turn's task, then a
+  -- result. On the beginner HUD they never fight for the same glance.
+  local feedback = tip and not urgent and not focus
+  if feedback then y = tipCard(app, W, s, y) end
+  if ready and (not simple or not (feedback or focus)) then
+    if not (app.inTraffic or (app.spot and app.spot.traffic)) then y = cornerStrip(app, W, s, y) end
+    if not urgent then
+      if not (feedback or focus) and y == before and app.roughLap and not app.best and not app.benchmark then
+        y = sourceRow(app, W, s, y)
+      else
+        y = paceRow(app, W, s, y)
+        if not (feedback or focus) and y == before then y = sourceRow(app, W, s, y) end
+      end
+    end
+  end
+  -- Keep the resize nudge away from manoeuvres and post-corner feedback.
+  if ready and not (urgent or focus or feedback) and W < 600 and app.clock < 45
+      and app.settings.sizeHint ~= false and y <= 150 * s then
     local h = 22 * s
-    G.rect(0, y, W, y + h, C.focusBg, 6 * s)
-    G.text(S.status.sizeHint, G.fitSize(S.status.sizeHint, 12 * s, W - 24 * s), 12 * s, y + 4 * s, C.white)
+    G.rect(0, y, W, y + h, C.focusBg, 5 * s)
+    G.text(S.status.sizeHint, G.fitSize(S.status.sizeHint, 12 * s, W - 24 * s), 12 * s, y + 4 * s, C.dim)
     y = y + h + 6 * s
   end
-  if not app.settings.beginner then
+  if not simple then
     y = deltaRow(app, W, s, y)
     if app.settings.ghostPedals then y = pedalRow(app, W, s, y) end
   end
-  if app.settings.showTips then y = tipCard(app, W, s, y) end
-
   if app.lastError then
     G.rect(0, y, W, y + 24 * s, C.brakeBg, 6 * s)
     G.text(S.status.error, 13 * s, 10 * s, y + 4 * s, C.white)

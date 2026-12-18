@@ -24,7 +24,7 @@ Sim.field = field
 
 function Sim.log(message)
   local ok, fn = field(ac, 'log')
-  if ok then pcall(fn, 'PaceCoach: ' .. tostring(message)) end
+  if ok then pcall(fn, 'No Notes: ' .. tostring(message)) end
 end
 
 local CAR_ESSENTIAL = { 'speedKmh', 'gas', 'brake', 'splinePosition', 'position', 'lapTimeMs', 'lapCount' }
@@ -35,7 +35,7 @@ local CAR_OPTIONAL = {
 }
 local WHEEL_OPTIONAL = { 'slipRatio', 'slipAngle', 'position' }
 local SIM_ESSENTIAL = { 'trackLengthM' }
-local SIM_OPTIONAL = { 'isPaused', 'isReplayActive', 'carsCount' }
+local SIM_OPTIONAL = { 'isPaused', 'isReplayActive', 'carsCount', 'isOnlineRace' }
 local AC_ESSENTIAL = { 'getCar', 'getSim' }
 local AC_OPTIONAL = {
   'trackProgressToWorldCoordinate', 'hasTrackSpline', 'getTrackFullID', 'getTrackID',
@@ -52,7 +52,7 @@ local UI_ESSENTIAL = {
 local UI_OPTIONAL = {
   'measureDWriteText', 'drawCircleFilled', 'pathClear', 'pathLineTo', 'pathStroke',
   'textColored', 'button', 'sameLine', 'checkbox', 'slider', 'separator',
-  'getCursor', 'offsetCursorY', 'availableSpaceX',
+  'getCursor', 'offsetCursorY', 'availableSpaceX', 'inputText',
 }
 
 -- Probes the API. Returns true once the car exists and the test has run.
@@ -135,6 +135,7 @@ function Sim.readCar(out, dt)
   local has = Sim.has
 
   out.pos = car.splinePosition
+  out.ai = has['car.isAIControlled'] and car.isAIControlled == true or false
   out.speedKmh = car.speedKmh
   out.speedMs = out.speedKmh / 3.6
   out.gas, out.brake = car.gas, car.brake
@@ -206,8 +207,43 @@ function Sim.readSim(out)
   local has = Sim.has
   out.trackLengthM = sim.trackLengthM
   out.paused = has['sim.isPaused'] and sim.isPaused == true or false
+  out.online = nil
+  if has['sim.isOnlineRace'] then out.online = sim.isOnlineRace == true end
   out.replay = has['sim.isReplayActive'] and sim.isReplayActive == true or false
   return out
+end
+
+-- Optional channels differ across CSP builds. Capture one snapshot per lap.
+-- Unknown channels remain nil, never a fake zero or an assumed dry session.
+function Sim.conditions(setup)
+  local car, sim = ac.getCar(0), ac.getSim()
+  local function value(obj, name)
+    local ok, x = field(obj, name)
+    if ok and type(x) == 'number' and x == x and math.abs(x) < 1e6 then return x end
+  end
+  local t = { fuel=value(car,'fuel'), grip=value(sim,'trackGrip'),
+    roadTemp=value(sim,'roadTemperature'), wet=value(sim,'rainWetness') }
+  local tyre = value(car,'compoundIndex') or value(car,'tyreCompoundIndex')
+  if tyre then t.compound = tostring(tyre) end
+  local tc, absMode = value(car,'tractionControlMode'), value(car,'absMode')
+  if tc and absMode then t.assists = 'TC' .. tc .. '-ABS' .. absMode end
+  if type(setup) == 'string' and setup:find('%S') then t.setup = setup:sub(1,32) end
+  local _, wheels = field(car,'wheels')
+  local function mean(name)
+    local sum = 0
+    for i = 0,3 do
+      local _,wheel = field(wheels,i)
+      local x = value(wheel,name)
+      if not x then return nil end
+      sum = sum + x
+    end
+    return sum / 4
+  end
+  t.tyreTemp, t.wear = mean('tyreCoreTemperature'), mean('tyreWear')
+  local function band(x, step) return x and tostring(math.floor(x / step)) or '?' end
+  t.key = table.concat({t.compound or '?',t.assists or '?',t.setup or '?',band(t.fuel,15),
+    band(t.roadTemp,10),band(t.wet,.1),band(t.grip,.05),band(t.tyreTemp,20),band(t.wear,.1)},'/')
+  return t
 end
 
 -- Which way is "left" in world coordinates? Measured from the front wheels:
@@ -258,6 +294,21 @@ function Sim.trackId()
   return 'unknown_track'
 end
 
+-- Optional layout metadata. Probe once while building the map. Some
+-- versions supply only the sector lookup, some only the active data file.
+function Sim.cornerLabels()
+  local _,lookup=field(ac,'getTrackSectorName')
+  local _,filename=field(ac,'getTrackDataFilename')
+  local text
+  if type(filename)=='function' then
+    local ok,path=pcall(filename,'sections.ini')
+    if ok and type(path)=='string' and path:lower():match('sections%.ini$') then
+      text=Sim.loadFile(path)
+    end
+  end
+  return type(lookup)=='function' and lookup or nil,text
+end
+
 function Sim.carId()
   if Sim.has['ac.getCarID'] then
     local ok, id = pcall(ac.getCarID, 0)
@@ -275,7 +326,8 @@ local function folder(name)
   return nil
 end
 
--- Folder of the app itself (for the sound files).
+-- The display name is No Notes. The CSP package and data folders keep
+-- their original IDs for in-place updates, bindings and saved progress.
 function Sim.appDir()
   local dir = folder('ScriptOrigin')
   if dir then return dir end
@@ -446,7 +498,10 @@ function Sim.readTraffic(list, limit)
         list[count] = o
       end
       local p = car.position
-      o.x, o.z = p.x, p.z
+      o.x, o.y, o.z = p.x, p.y, p.z
+      o.index, o.pos, o.speedKmh = i, car.splinePosition, car.speedKmh
+      o.ai = nil
+      if Sim.has['car.isAIControlled'] then o.ai = car.isAIControlled == true end
       o.inPit = (Sim.has['car.isInPitlane'] and car.isInPitlane == true)
         or (Sim.has['car.isInPit'] and car.isInPit == true) or false
     end

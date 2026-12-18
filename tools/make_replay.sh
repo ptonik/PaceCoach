@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-docs/replay.html}"
-LAPS="${2:-20}"
+LAPS="${2:-30}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -28,15 +28,25 @@ done
 python3 - "$TMP" "$OUT" <<'PY'
 import base64, json, os, sys
 tmp, out = sys.argv[1], sys.argv[2]
-data = open(os.path.join(tmp, 'replay.json')).read()
+with open(os.path.join(tmp, 'replay.json'), encoding='utf-8') as src:
+    data = json.load(src)
 audio = {}
 for name in sorted(os.listdir(os.path.join(tmp, 'mp3'))):
     raw = open(os.path.join(tmp, 'mp3', name), 'rb').read()
     audio[name[:-4]] = 'data:audio/mpeg;base64,' + base64.b64encode(raw).decode()
-page = open('tools/replay.html').read()
-assert '/*REPLAY*/null' in page and '/*AUDIO*/null' in page
-page = page.replace('/*REPLAY*/null', data).replace('/*AUDIO*/null', json.dumps(audio))
+def embed(obj):
+    # Keep data as JSON even when a label contains a closing script tag.
+    return json.dumps(obj, separators=(',', ':'), allow_nan=False).replace('<', '\\u003c')
+
+with open('tools/replay.html', encoding='utf-8') as src:
+    template = src.read()
+with open('tools/pit_chat.js', encoding='utf-8') as chat:
+    assert template.count('/*PIT_CHAT*/') == 1
+    before, rest = template.replace('/*PIT_CHAT*/', chat.read()).split('/*REPLAY*/null')
+    middle, after = rest.split('/*AUDIO*/null')
+page = before + embed(data) + middle + embed(audio) + after
 os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
-open(out, 'w').write(page)
+with open(out, 'w', encoding='utf-8') as dst:
+    dst.write(page)
 print('%s: %.1f MB' % (out, len(page) / 1e6))
 PY

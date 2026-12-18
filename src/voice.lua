@@ -60,14 +60,37 @@ local function start(clip, volume)
   return ok
 end
 
+-- Mode filtering belongs at the radio, including queued and playing clips.
+-- A spotter call must survive even a transition into Solo.
+local function allowed(clip, navigation)
+  if navigation == 'spotter' or not Voice.mode or Voice.mode == 'guided' then return true end
+  if Voice.mode == 'solo' then return false end
+  return navigation or (Voice.mode == 'light' and (clip == 'brake' or clip == 'beep'))
+end
+
 -- Queues a clip. urgent = true drops everything waiting and speaks now.
 -- maxAgeS: drop the clip if it has waited longer than this (for cues that
 -- are only worth saying at the moment they apply).
-function Voice.say(clip, volume, urgent, maxAgeS)
-  if Voice.disabled or not Voice.dir then return end
+function Voice.say(clip, volume, urgent, maxAgeS, navigation, turn, origin)
+  if not allowed(clip, navigation) then return end
+  if Voice.disabled or not Voice.dir or (volume and volume <= 0) then return end
   if not Voice.index[clip] then
     Voice.missing = clip                    -- an older sounds folder: stay silent, say so in Diagnostics
     return
+  end
+  if navigation ~= 'spotter' then
+    -- A brake or technique cue cannot interrupt an alongside warning.
+    if Voice.playing and Voice.playing.navigation == 'spotter' then return end
+    for _,q in ipairs(Voice.queue) do if q.navigation == 'spotter' then return end end
+    if Voice.calm then
+      if clip == 'good' or clip == 'nice' or clip == 'better' or clip == 'thats_it' then return end
+      local brake = clip == 'brake' or clip == 'beep'
+      if not navigation and not brake and maxAgeS and maxAgeS <= 2 and clip ~= 'fixed' then
+        if Voice.clock < (Voice.nextTechnique or 0) then return end
+        Voice.nextTechnique = Voice.clock + 5
+      end
+      if navigation then maxAgeS = math.min(maxAgeS or 1.8,1.8) end
+    end
   end
   if urgent then
     Voice.queue = {}
@@ -77,7 +100,22 @@ function Voice.say(clip, volume, urgent, maxAgeS)
       Voice.playing = nil
     end
   end
-  Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS }
+  Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS, navigation = navigation, turn = turn, origin = origin }
+end
+
+function Voice.setMode(mode)
+  if Voice.mode == mode then return end
+  Voice.mode = mode
+  Voice.routeOnly = mode == 'memory' or mode == 'route'
+  for i = #Voice.queue, 1, -1 do
+    local item = Voice.queue[i]
+    if not allowed(item.clip, item.navigation) then table.remove(Voice.queue, i) end
+  end
+  if Voice.playing and not allowed(Voice.playing.clip, Voice.playing.navigation) then
+    local held = Voice.held[#Voice.held]
+    if held then pcall(function() held.event:stop() end) end
+    Voice.playing = nil
+  end
 end
 
 -- True while a clip is playing or waiting.
@@ -96,7 +134,14 @@ function Voice.update(dt)
     local item = table.remove(Voice.queue, 1)
     if now - item.t <= (item.maxAgeS or MAX_QUEUE_AGE_S) and not Voice.disabled then   -- stale calls are dropped
       if start(item.clip, item.volume) then
-        Voice.playing = { clip = item.clip, endT = now + (Voice.index[item.clip] or 0.8) + GAP_S }
+        if item.turn and item.volume > 0 then
+          if item.origin and item.origin.plateauFocus then
+            item.origin.coached = item.origin.coached or {}
+            item.origin.coached[item.turn] = true
+          end
+          if Voice.onInstruction then Voice.onInstruction('voice', item.turn, item.clip) end
+        end
+        Voice.playing = { clip = item.clip, navigation = item.navigation, endT = now + (Voice.index[item.clip] or 0.8) + GAP_S }
       end
     end
   end

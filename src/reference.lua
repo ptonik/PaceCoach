@@ -12,10 +12,13 @@
 --   [lap best]
 --   timeMs=83456
 --   source=player
+--   help=guided          (optional, recorded assistance level)
+--   quality=clean        (optional, eligibility for comparison)
 --   t=0,12,25,...        (one line per channel, values as scaled integers)
 
 local U = require('src/util')
 
+local Names = require('src/circuit_names')
 local Reference = {}
 Reference.__index = Reference
 
@@ -39,6 +42,18 @@ function Reference.encode(data)
   out[#out + 1] = 'car=' .. tostring(data.car)
   out[#out + 1] = 'n=' .. tostring(data.n)
   if data.left then out[#out + 1] = 'left=' .. tostring(data.left) end
+  if data.names then
+    local cells = {}
+    for i,r in pairs(data.names) do
+      if type(i)=='number' and i%1==0 and i>=1 and i<=data.n and type(r)=='table' and
+          (r.dir=='left' or r.dir=='right') and Names.clean(r.label) then cells[#cells+1]=i end
+    end
+    table.sort(cells)
+    for _,i in ipairs(cells) do
+      local r=data.names[i]
+      out[#out+1]='name.'..i..'='..(r.dir=='left' and 'L' or 'R')..'|'..Names.clean(r.label)
+    end
+  end
   if data.grip then
     local lat = {}
     for i, v in ipairs(data.grip.lat or {}) do lat[i] = string.format('%.3f', v) end
@@ -55,12 +70,31 @@ function Reference.encode(data)
   return table.concat(out, '\n') .. '\n'
 end
 
+-- Legacy laps remain usable for timing and ghosts. Missing or unfamiliar
+-- assistance data must never turn them into evidence of unaided practice.
+local HELP = { adaptive = true, guided = true, light = true, route = true, solo = true, memory = true, unknown = true }
+local QUALITY = { clean = true, invalid = true, traffic = true, skip = true }
+function Reference.lapFlags(lap)
+  local help = HELP[lap.help] and lap.help or 'unknown'
+  local quality = QUALITY[lap.quality] and lap.quality or 'skip'
+  local valid = lap.valid ~= false and quality ~= 'invalid'
+  if not valid and quality == 'clean' then quality = 'invalid' end
+  return help, quality, valid
+end
+
 -- One lap as text, without a trailing newline.
 function Reference.encodeLap(name, lap)
   local out = { '[lap ' .. name .. ']' }
   out[#out + 1] = 'timeMs=' .. string.format('%d', U.round(lap.timeMs or 0))
   out[#out + 1] = 'source=' .. tostring(lap.source or 'player')
-  if lap.valid == false then out[#out + 1] = 'valid=0' end
+  if lap.pedals == 'derived' or lap.pedals == 'measured' then out[#out+1] = 'pedals='..lap.pedals end
+  local help, quality, valid = Reference.lapFlags(lap)
+  if not valid then out[#out + 1] = 'valid=0' end
+  if lap.help or lap.quality then
+    out[#out + 1] = 'help=' .. help
+    out[#out + 1] = 'quality=' .. quality
+    if lap.helpMap and lap.helpMap:match('^[GLRSM]+$') then out[#out+1] = 'helpMap=' .. lap.helpMap end
+  end
   for _, ch in ipairs(ORDER) do
     local scale, src, vals = SCALE[ch], lap[ch], {}
     for i = 1, lap.n do vals[i] = string.format('%d', U.round((src[i] or 0) * scale)) end
@@ -82,9 +116,9 @@ end
 -- Returns data, or nil and a reason.
 function Reference.decode(text)
   if type(text) ~= 'string' or not text:match('^PACECOACH 1') then
-    return nil, 'not a PaceCoach file'
+    return nil, 'not a No Notes lap file'
   end
-  local data = { laps = {} }
+  local data,seen = { laps = {} },{}
   local lap
   for line in text:gmatch('[^\r\n]+') do
     local name = line:match('^%[lap ([%w_]+)%]$')
@@ -98,10 +132,29 @@ function Reference.decode(text)
           lap.timeMs = tonumber(value)
         elseif key == 'source' then
           lap.source = value
+        elseif key == 'pedals' and (value == 'derived' or value == 'measured') then
+          lap.pedals = (lap.pedals == 'derived' and 'derived' or value)
         elseif key == 'valid' then
-          lap.wasValid = value ~= '0'
+          lap.wasValid = lap.wasValid ~= false and value == '1'
+        elseif key == 'helpMap' and #value <= 1000 and value:match('^[GLRSM]+$') then
+          lap.helpMap = value
+        elseif key == 'help' then
+          lap.help = lap.help and 'unknown' or value
+        elseif key == 'quality' then
+          if value == 'invalid' then lap.wasValid = false end
+          lap.quality = lap.quality and 'skip' or value
         elseif SCALE[key] then
           lap[key] = numbers(value, SCALE[key])
+        end
+      elseif key and key:match('^name%.[1-9]%d*$') and not lap then
+        local i=tonumber(key:sub(6))
+        local dir,name=value:match('^([LR])|(.+)$')
+        local label=Names.clean(name)
+        if i and i<=(data.n or 0) then
+          data.names=data.names or {}
+          if seen[i] then data.names[i]=nil
+          elseif dir and label then data.names[i]={dir=dir=='L' and 'left' or 'right',label=label} end
+          seen[i]=true
         end
       elseif key == 'track' then
         data.track = value
@@ -129,6 +182,7 @@ function Reference.decode(text)
     end
     if ok then
       l.n, l.valid, l.complete = data.n, l.wasValid ~= false, true
+      l.help, l.quality, l.valid = Reference.lapFlags(l)
     else
       data.laps[name] = nil
     end
@@ -144,8 +198,13 @@ function Reference:loadCombo(trackId, carId, n)
   if not text then return fresh, 'no file yet' end
   local data, err = Reference.decode(text)
   if not data then return fresh, err end
+  if data.track ~= trackId or data.car ~= carId then return fresh, 'wrong car or track' end
   fresh.grip = data.grip
-  if data.n == n then fresh.laps = data.laps end
+  if data.n == n then
+    for name, lap in pairs(data.laps) do
+      if lap.valid and lap.timeMs > 0 then fresh.laps[name] = lap end
+    end
+  end
   return fresh
 end
 
@@ -160,9 +219,10 @@ function Reference:importPath(trackId, carId)
 end
 
 -- The fastest lap in a lap file's text, if it fits this track grid.
-function Reference.fastest(text, n, source)
+function Reference.fastest(text, n, source, trackId, carId)
   local data = Reference.decode(text)
   if not data or data.n ~= n then return nil end
+  if data.track ~= trackId or data.car ~= carId then return nil end
   local lap, fastest = nil, math.huge
   for _, l in pairs(data.laps) do
     if l.valid ~= false and l.timeMs and l.timeMs > 0 and l.timeMs < fastest then lap, fastest = l, l.timeMs end
@@ -174,7 +234,7 @@ end
 function Reference:loadImport(trackId, carId, n)
   local text = self.load(self:importPath(trackId, carId))
   if not text then return nil end
-  return Reference.fastest(text, n, 'friend')
+  return Reference.fastest(text, n, 'friend', trackId, carId)
 end
 
 -- A fast lap for this car and track that the app downloaded from the
@@ -186,7 +246,7 @@ end
 function Reference:loadShared(trackId, carId, n)
   local text = self.load(self:sharedPath(trackId, carId))
   if not text then return nil end
-  return Reference.fastest(text, n, 'shared')
+  return Reference.fastest(text, n, 'shared', trackId, carId)
 end
 
 -- The last few laps of the current session, for replaying them afterwards.
@@ -197,7 +257,7 @@ end
 -- header: { track =, car =, n =, left = }, chunks: laps already encoded with encodeLap.
 function Reference:saveSession(header, chunks)
   local text = Reference.encode({ track = header.track, car = header.car, n = header.n, left = header.left,
-    laps = {}, chunks = chunks })
+    names = header.names, laps = {}, chunks = chunks })
   return self.save(self:sessionPath(header.track, header.car), text) and true or false
 end
 
@@ -209,6 +269,7 @@ function Reference:historyPath(trackId, carId)
 end
 
 local HISTORY_KEYS = {
+  'lessonTurn', 'lessonApex', 'lessonGrid', 'lessonSide', 'lessonSignal',
   'at', 'best', 'bench', 'laps', 'valid', 'ideal', 'fixed',
   'braking', 'speed', 'exits', 'line', 'hands', 'consistency', 'pace', 'window', 'clean', 'steps',
 }
@@ -220,6 +281,9 @@ function Reference.encodeHistory(list)
     for _, key in ipairs(HISTORY_KEYS) do
       local v = entry[key]
       if type(v) == 'number' and v == v then parts[#parts + 1] = key .. '=' .. string.format('%d', U.round(v)) end
+    end
+    if type(entry.lessonId) == 'string' and entry.lessonId:match('^%a+$') then
+      parts[#parts + 1] = 'lessonId=' .. entry.lessonId
     end
     if #parts > 0 then out[#out + 1] = table.concat(parts, ' ') end
   end
@@ -238,6 +302,7 @@ function Reference.decodeHistory(text)
       for key, value in line:gmatch('(%w+)=(%-?%d+)') do
         entry[key], any = tonumber(value), true
       end
+      entry.lessonId = line:match(' lessonId=(%a+)')
       if any then list[#list + 1] = entry end
     end
   end

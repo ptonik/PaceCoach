@@ -1,4 +1,4 @@
--- PaceCoach: co-driver and driving coach for Assetto Corsa (CSP Lua app).
+-- No Notes: co-driver and driving coach for Assetto Corsa (CSP Lua app).
 -- This file only wires CSP's callbacks to the app; the logic lives in src/.
 
 local ok, App = pcall(require, 'src/app')
@@ -6,7 +6,7 @@ local ok, App = pcall(require, 'src/app')
 if not ok then
   -- The app could not even load. Say so in every window instead of showing
   -- nothing, and write it to the CSP log.
-  local message = 'PaceCoach could not start: ' .. tostring(App)
+  local message = 'No Notes could not start. ' .. tostring(App)
   pcall(function() ac.log(message) end)
   local lines = {}
   for line in message:gmatch('[^\n]+') do

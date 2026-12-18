@@ -18,7 +18,7 @@ local realIo = io
 -- With lap files from a real session instead:
 --   luajit tools/make_replay.lua out.json --session <file.session.txt> [--combo <file.txt>]
 local target = arg and arg[1] or 'replay.json'
-local wantLaps = tonumber(arg and arg[2]) or 20
+local wantLaps = tonumber(arg and arg[2]) or 30
 local sessionFile, comboFile
 for i = 2, #(arg or {}) do
   if arg[i] == '--session' then sessionFile = arg[i + 1] end
@@ -34,6 +34,8 @@ end
 
 local config = require('src/config')
 local Track = require('src/track')
+local Recorder = require('src/recorder')
+local Reference = require('src/reference')
 local Synth = require('synth')
 local world, runOpts, real
 if sessionFile then
@@ -58,6 +60,11 @@ local SPOKEN = {
   tip_lift = 'No brake, just lift', tip_more_speed = 'Carry more speed',
   tip_patience = 'Be patient with the throttle', tip_throttle_earlier = 'Earlier on the throttle',
   tip_no_coast = 'No coasting', tip_apex = 'Get close to the apex', tip_exit = 'Full throttle on the exit',
+  tip_trail = 'Trail the brake into the corner', tip_push = 'Find the limit here',
+  tip_steady = 'Same brake point every lap', tip_smooth = 'Smooth hands', tip_less_lock = 'Less steering',
+  level_up = 'Level up', licence_up = 'New licence', car_left = 'Car left', car_right = 'Car right',
+  three_wide = 'Three wide', clear = 'Clear', streak_3 = 'Three in a row', streak_5 = 'Five in a row',
+  streak_10 = 'Ten in a row', streak_20 = 'Twenty in a row. That is a stint.',
   good = 'Good', nice = 'Nice', better = 'Better', thats_it = "That's it", fixed = 'Sorted. Well done.',
 }
 for _, sev in ipairs({ 'hairpin', 'tight', 'medium', 'fast', 'kink' }) do
@@ -175,25 +182,28 @@ end
 
 local frames, says, lapRows = {}, {}, {}
 local hooked, count, playsSeen = false, 0, 0
-local teacher
+-- Keep the same comparison throughout, even when the coach moves to the limit lap.
+-- Load a solo driver's best before recording so their ghost works from frame one.
+local teacher = real and real.reference
 local clock = 0
 local lapStart = { [1] = 0 }
 
 local function ghostAt(lapTimeMs)
-  -- Where the teacher was at this lap time: binary search in its time trace.
-  local track = world
+  -- The timing line itself can be stored at either end of the lap.
   local t, n = teacher.t, teacher.n
-  if lapTimeMs >= teacher.timeMs then return track.points[1].x, track.points[1].z end
+  if lapTimeMs >= teacher.timeMs then return world.points[1].x, world.points[1].z end
   local lo, hi = 1, n
   while lo < hi do
     local mid = math.floor((lo + hi + 1) / 2)
     if t[mid] <= lapTimeMs then lo = mid else hi = mid - 1 end
   end
-  local p = track.points[lo]
-  return p.x, p.z
+  local p, q = world.points[lo], world.points[lo % n + 1]
+  local t0, t1 = lo == 1 and 0 or t[lo], t[lo + 1] or teacher.timeMs
+  local u = t1 > t0 and U.clamp((lapTimeMs - t0) / (t1 - t0), 0, 1) or 0
+  return p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u
 end
 
-local app, state, laps
+local app, state, laps, namedTrack
 runOpts.onFrame = function(a, st, s, lapIndex)
     if not hooked then
       hooked = true
@@ -201,14 +211,31 @@ runOpts.onFrame = function(a, st, s, lapIndex)
     end
     current, rowStart = {}, {}
     st.window.x, st.window.y = 460, 390
+    -- The app checks this flag a quarter-second after the timing line.
+    if real then
+      if a.track and a.track ~= namedTrack then
+        real.labelTrack(a.track)
+        namedTrack = a.track
+      end
+      st.car.isLastLapValid = real.valid[lapIndex - 1] ~= false
+      a.playbackMap = real.helpMap[lapIndex]
+      a.playbackHelp = real.help[lapIndex] or real.help[#real.laps]
+    end
     teacher = teacher or a.teacherLap
     lapStart[lapIndex] = lapStart[lapIndex] or clock
   end
 runOpts.afterDraw = function(a, st, s, lapIndex)
     count = count + 1
+    -- Story calls onFrame *after* updating. Prime the next mode after this
+    -- draw so even the first update over the line uses the recorded help.
+    local nextSample = real and real.samples[count + 1]
+    if nextSample and nextSample.lapCount ~= s.lapCount then
+      a.playbackMap = real.helpMap[nextSample.lapCount + 1]
+      a.playbackHelp = real.help[nextSample.lapCount + 1] or a.playbackHelp
+    end
     clock = clock + s.dt
     for i = playsSeen + 1, #st.plays do
-      says[#says + 1] = string.format('[%s,%s,%s]', num(clock), str(st.plays[i].clip), str(SPOKEN[st.plays[i].clip] or st.plays[i].clip))
+      says[#says + 1] = string.format('[%.3f,%s,%s]', clock, str(st.plays[i].clip), str(SPOKEN[st.plays[i].clip] or st.plays[i].clip))
     end
     playsSeen = #st.plays
     if count % EVERY ~= 0 or not a.track then return end
@@ -218,31 +245,46 @@ runOpts.afterDraw = function(a, st, s, lapIndex)
     local cell = (math.floor(f) % n) + 1
     local p0, p1 = world.points[cell], world.points[(cell % n) + 1]
     local dx, dz = p1.x - p0.x, p1.z - p0.z
-    local len = math.sqrt(dx * dx + dz * dz)
+    local len = math.max(1e-6, math.sqrt(dx * dx + dz * dz))
     local off, u = s.offLeftM or 0, f - math.floor(f)
     local x, z = p0.x + dx * u - dz / len * off, p0.z + dz * u + dx / len * off
     local gx, gz = x, z
     if teacher then gx, gz = ghostAt(s.t) end
-    local g = a.gauge
-    frames[#frames + 1] = string.format('[%s,%d,%d,%s,%s,%.3f,%s,%s,%s,%.2f,%.2f,%s,%.2f,%.2f,%s,[%s]]',
-      num(clock), lapIndex, U.round(s.t), num(x), num(z), math.atan2(dz, dx), num(gx), num(gz),
-      num(s.v), s.gas, s.brake, num(g and g.vRef or s.v), g and g.refGas or 0, g and g.refBrake or 0,
-      a.benchDeltaMs and tostring(U.round(a.benchDeltaMs)) or 'null', packed())
+    local delta
+    if teacher then
+      local tRef = Recorder.valueAt(teacher, 't', s.pos)
+      if cell == 1 and tRef > teacher.timeMs / 2 then tRef = teacher.t[2] * u end
+      if cell == n then tRef = teacher.t[n] + (teacher.timeMs - teacher.t[n]) * u end
+      delta = U.round(s.t - tRef)
+    end
+    -- Preserve sub-frame timing and exact progress for same-place comparisons.
+    frames[#frames + 1] = string.format('[%.3f,%d,%d,%s,%s,%.3f,%s,%s,%s,%.2f,%.2f,%s,%.2f,%.2f,%s,[%s],%.6f]',
+      clock, lapIndex, U.round(s.t), num(x), num(z), math.atan2(dz, dx), num(gx), num(gz),
+      num(s.v), s.gas, s.brake, teacher and num(Recorder.valueAt(teacher, 'v', s.pos)) or 'null',
+      teacher and Recorder.valueAt(teacher, 'gas', s.pos) or 0, teacher and Recorder.valueAt(teacher, 'brake', s.pos) or 0,
+      delta or 'null', packed(), s.pos)
   end
 runOpts.onLap = function(a, _, lapNumber, lapMs)
     local f = a.lesson.focus
     local c = f and a.track.corners[f.k]
     local lv = a.level
-    lapRows[#lapRows + 1] = string.format('{"n":%d,"ms":%d,"t0":%s,"focus":%s,"vs":%s,"level":%s}', lapNumber, U.round(lapMs),
-      num(lapStart[lapNumber] or 0),
-      f and str(c.name .. ': ' .. S.remedy[f.id].short) or 'null',
-      str(S.benchmark[a.coachLabel] or '-'), lv and str(S.level[lv.id]) or 'null')
+    local help, quality, valid
+    if real then
+      help, quality, valid = real.help[lapNumber], real.quality[lapNumber], real.valid[lapNumber]
+    else
+      help, quality, valid = Reference.lapFlags(a.laps[#a.laps])
+    end
+    local focus = valid and f and a.focusText(f)
+    local short = focus and ((f.streak or 0) > 0 and focus or S.remedy[f.id].short)
+    lapRows[#lapRows + 1] = string.format('{"n":%d,"ms":%d,"t0":%.3f,"focus":%s,"vs":%s,"level":%s,"valid":%s,"help":%s,"quality":%s,"turn":%s,"advice":%s}',
+      lapNumber, U.round(real and real.laps[lapNumber] or lapMs), lapStart[lapNumber] or 0,
+      focus and str(c.name .. ' · ' .. short) or 'null',
+      str(S.benchmark[a.coachLabel] or '-'), lv and str(S.level[lv.id]) or 'null',
+      tostring(valid), str(help), str(quality), focus and f.k or 'null', focus and str(focus) or 'null')
   end
 app, state, laps = Story.run(runOpts)
 assert(not app.lastError, app.lastError)
-if not teacher then                      -- nothing to race against: the fastest lap stands in
-  teacher = app.best
-end
+assert(#lapRows > 0 and #frames > 0, 'no complete laps to replay')
 
 -- Track geometry and the teacher's pedals along it, for the scene.
 local pts, zone = {}, {}
@@ -251,22 +293,24 @@ for i = 1, n, 2 do
   local p = world.points[i]
   pts[#pts + 1] = num(p.x) .. ',' .. num(p.z)
   local z = 'c'
-  if teacher.brake[i] > 0.1 then z = 'b' elseif teacher.gas[i] >= 0.9 then z = 'g' end
+  if teacher and teacher.brake[i] > 0.1 then z = 'b' elseif teacher and teacher.gas[i] >= 0.9 then z = 'g' end
   zone[#zone + 1] = z
 end
 local corners = {}
-for _, c in ipairs(world.corners) do
+for i, c in ipairs(world.corners) do
   local apex = world.points[c.apexCell]
-  corners[#corners + 1] = string.format('{"name":%s,"dir":%s,"sev":%s,"from":%d,"to":%d,"x":%s,"z":%s}',
-    str(c.name), str(c.dir), str(c.severity), math.floor((c.startCell - 1) / 2), math.floor((c.endCell - 1) / 2),
-    num(apex.x), num(apex.z))
+  local extra = c.nickname and (',"nickname":' .. str(c.nickname)) or ''
+  corners[#corners + 1] = string.format('{"name":%s,"tag":%s%s,"dir":%s,"sev":%s,"from":%d,"to":%d,"x":%s,"z":%s,"pos":%.6f}',
+    str(c.name), str(c.tag or ('T' .. i)), extra, str(c.dir), str(c.severity),
+    math.floor((c.startCell - 1) / 2), math.floor((c.endCell - 1) / 2),
+    num(apex.x), num(apex.z), (c.apexCell - 1) / n)
 end
 
 local out = {
   '{"fps":', num(60 / EVERY), ',"version":', str(app.version), ',"lengthM":', num(world.lengthM),
-  ',"mode":', str(real and 'real' or 'sim'),
-  ',"refName":', str((app.teacherLap and 'Teacher') or 'Your best'),
-  ',"teacherMs":', tostring(U.round(teacher.timeMs)),
+  ',"mode":', str(real and 'real' or 'sim'), ',"reconstructed":', tostring(real ~= nil),
+  ',"refName":', teacher and str(app.teacherLap and 'Teacher' or 'Session best') or 'null',
+  ',"teacherMs":', teacher and tostring(U.round(teacher.timeMs)) or 'null',
   ',"carMs":', real and 'null' or tostring(U.round(Story.carLimitMs(world))),
   ',"hud":[460,390]',
   ',"palette":[', table.concat(paletteList, ','), ']',

@@ -188,11 +188,11 @@ test('an old CSP with every optional feature missing still works', function()
     'io.save', 'io.load', 'io.createDir',
     'ui.measureDWriteText', 'ui.drawCircleFilled', 'ui.pathClear', 'ui.pathLineTo', 'ui.pathStroke',
     'ui.textColored', 'ui.button', 'ui.sameLine', 'ui.checkbox', 'ui.slider', 'ui.separator',
-    'ui.getCursor', 'ui.offsetCursorY', 'ui.availableSpaceX',
+    'ui.getCursor', 'ui.offsetCursorY', 'ui.availableSpaceX', 'ui.inputText',
     'car.steer', 'car.gear', 'car.rpm', 'car.velocity', 'car.look', 'car.acceleration',
     'car.wheelsOutside', 'car.isInPitlane', 'car.isInPit', 'car.absInAction',
     'car.previousLapTimeMs', 'car.isLastLapValid', 'car.bestLapTimeMs', 'car.wheels',
-    'sim.isPaused', 'sim.isReplayActive', 'sim.carsCount',
+    'sim.isPaused', 'sim.isReplayActive', 'sim.carsCount', 'sim.isOnlineRace',
   } })
   run(app, state, threeLaps)
   eq(app.lastError, nil)
@@ -352,10 +352,16 @@ local quickLaps, quickMs = driveAs(QUICK, { laps = 6 })
 local slowLaps = driveAs(SLOW, { laps = 3.3 })
 local COMBO = 'C:/Users/me/Documents/Assetto Corsa/PaceCoach/ks_synthetic-rect__test_car'
 local teacherStore = {}
+-- Fixtures testing the full set of prompts should inherit the teacher,
+-- not the earned assistance mode of a driver from another scenario.
+local function onlyLaps(store)
+  return { [COMBO .. '.txt'] = store[COMBO .. '.txt'] }
+end
 
 print('teacher sessions')
 test('an AI opponent in the same car becomes the teacher', function()
   local app, state = session({ store = teacherStore, others = { { model = 'test_car', ai = true } } })
+  app.settings.calmRadio = false  -- exercise the throttle cue even if T1 isn't the chosen focus
   local markers = package.loaded['src/markers']
   local t1 = world.corners[1]
   local readyAt
@@ -487,7 +493,7 @@ test('a lap file from a friend is used as the benchmark', function()
 end)
 
 test('a 3D drawing error switches the line off without breaking anything', function()
-  local app, state = session({ store = teacherStore, renderThrows = true })
+  local app, state = session({ store = onlyLaps(teacherStore), renderThrows = true })
   local markers = package.loaded['src/markers']
   run(app, state, driveAs(SLOW, { laps = 0.6 }))
   eq(app.lastError, nil)
@@ -499,7 +505,7 @@ test('a 3D drawing error switches the line off without breaking anything', funct
 end)
 
 test('no 3D drawing API at all is handled too', function()
-  local app, state = session({ store = teacherStore, remove = { 'render' } })
+  local app, state = session({ store = onlyLaps(teacherStore), remove = { 'render' } })
   local markers = package.loaded['src/markers']
   run(app, state, driveAs(SLOW, { laps = 0.6 }))
   noErrors(app, state)
@@ -520,7 +526,7 @@ test('a drawing call that fails shows the reason instead of an empty window', fu
     script.windowPanel(s.dt)
   end
   check(app.lastError and app.lastError:find('dwrite is broken here', 1, true), tostring(app.lastError))
-  check(sawText(state, 'PaceCoach could not draw the HUD'), 'the HUD window explains itself')
+  check(sawText(state, 'No Notes could not draw the HUD'), 'the HUD window explains itself')
   check(sawText(state, 'dwrite is broken here'), 'with the actual error')
 end)
 test('a module that fails to load is reported in the window, not hidden', function()
@@ -533,9 +539,25 @@ test('a module that fails to load is reported in the window, not hidden', functi
   script.update(0.016)
   script.draw3D()
   script.windowMain(0.016)
-  check(sawText(state, 'PaceCoach could not start'), 'window shows the failure')
+  check(sawText(state, 'No Notes could not start'), 'window shows the failure')
   check(sawText(state, 'boom while loading'), 'with the reason')
   check(#state.logs >= 1 and state.logs[1]:find('could not start', 1, true), 'and it is logged')
+end)
+test('No Notes keeps CSP window IDs, saved laps and the updater channel', function()
+  local f = assert(io.open(root .. '/manifest.ini', 'r'))
+  local manifest = f:read('*a')
+  f:close()
+  eq(manifest:match('%[ABOUT%]%s+NAME = ([^\r\n]+)'), 'No Notes')
+  eq(manifest:match('VERSION = ([%d%.]+)'), config.version)
+  for id, suffix in pairs({ main = '', map = ' Map', panel = ' Panel' }) do
+    eq(manifest:match('ID = ' .. id .. '%s+NAME = ([^\r\n]+)'), 'No Notes' .. suffix)
+  end
+  eq(config.update.base, 'https://raw.githubusercontent.com/ptonik/PaceCoach/main/')
+  local app, st = session({ noLine = true })
+  run(app, st, drive({ laps = 0.07 }))
+  noErrors(app, st)
+  eq(package.loaded['src/sim'].dataDir(), 'C:/Users/me/Documents/Assetto Corsa/PaceCoach')
+  check(sawText(st, 'No Notes ' .. config.version), 'new HUD title')
 end)
 test('the folder name GitHub gives a downloaded zip still starts the app', function()
   Fake.unload()
@@ -567,7 +589,8 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   local panel
   local app, state, laps = Story.run({
     world = world, store = lessonStore, laps = 8, allWindows = true,
-    onFrame = function(_, st)
+    onFrame = function(a, st)
+      if st.frame == 1 then a.support:select('guided') end  -- test every technique cue
       panel = panel or package.loaded['src/panel']
       panel.tab = 'Coach'
       st.window.x, st.window.y = 460, 380
@@ -576,14 +599,26 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   noErrors(app, state)
   eq(#laps, 8)
   check(laps[8] < laps[1] - 1500, string.format('lap 1 %.2f s, lap 8 %.2f s', laps[1] / 1000, laps[8] / 1000))
-  check(#app.lesson.fixed >= 3, 'corners sorted: ' .. #app.lesson.fixed)
+  -- T1 improves, but braking was already under way at the first sample.
+  -- Only T7 and T2 have two supported changes by lap eight.
+  eq(#app.lesson.fixed, 2, 'only confirmed fixes count')
   local seen = {}
   for _, done in ipairs(app.lesson.fixed) do
+    check(done.verified, 'fixed without proof at T' .. done.k)
     check(not seen[done.k], 'the same corner is not "sorted" twice in a row')
     seen[done.k] = true
     check(done.toMs < done.fromMs * 0.5, 'T' .. done.k .. ' really improved')
   end
 
+  check(seen[7] and seen[2] and not seen[1], 'clipped T1 marker cannot earn a win')
+  local clipped
+  for _, pass in ipairs(app.lesson.corners[1].passes) do
+    if pass.detail.brakeClipped and pass.evidence then
+      clipped = true
+      check(not pass.evidence.verified, 'onset outside the timing slice')
+    end
+  end
+  check(clipped, 'expected a clipped brake trace')
   for _, text in ipairs({ 'TOO EARLY', 'EASE OFF', 'TURN IN', 'FULL THROTTLE', 'MOVE RIGHT', 'FOCUS',
       'vs teacher', 'Sorted. Well done.', 'That is it.', 'Brake about 25 m later.', 'Next lap, ',
       'Coaching against the teacher', 'Training steps', 'Where the time goes', 'Skills, against the teacher',
@@ -594,9 +629,13 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   local played = {}
   for _, p in ipairs(state.plays) do played[p.clip] = (played[p.clip] or 0) + 1 end
   for _, clip in ipairs({ 'too_early', 'ease_off', 'turn_in', 'full_throttle', 'fixed', 'thats_it',
-      'tip_brake_later', 'tip_more_speed', 'best_lap' }) do
+      'tip_no_coast', 'tip_more_speed', 'best_lap' }) do
     check(played[clip], 'never spoken: ' .. clip)
   end
+  -- The learner waits for an actual instruction before moving the marker.
+  -- A successful response earns a repeat instead of a second adjustment.
+  check(sawText(state, S.practice.repeatBrake), 'a second pass should confirm the braking point')
+  check(played.tip_brake_later, 'missing initial braking instruction')
   -- The co-driver must never stutter: no two "brake" calls within a second.
   local lastBrake
   for _, p in ipairs(state.plays) do
@@ -618,11 +657,23 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   check(history[1].bench and history[1].braking, 'benchmark time and skills are kept')
 end)
 
+test('a learner still braking early hears the instruction on the next approach', function()
+  local app, state = Story.run({ world = world, laps = 4, learn = false, windows = false,
+    flaws = { [1] = { brake = 0.6 } } })
+  noErrors(app, state)
+  eq(app.lesson.focus.id, 'brakeEarly')
+  eq(app.lesson.focus.streak, 0)
+  check(table.concat(clips(state), ' '):find('tip_brake_later', 1, true), 'the brake instruction is still needed')
+end)
+
 test('past the teacher: the learner keeps finding time against the limit lap', function()
   local carMs = Story.carLimitMs(world)
   local teacherMs, beatenAt, sawPush, lastLimit, limitFell = nil, nil, false, nil, 0
   local app, state, laps = Story.run({
     world = world, laps = 45,
+    onFrame = function(a, st)
+      if st.frame == 1 then a.support:select('guided') end  -- keep milestone announcements enabled
+    end,
     onLap = function(a, _, lapNumber, lapMs)
       teacherMs = teacherMs or (a.teacherLap and a.teacherLap.timeMs)
       if not beatenAt and a.coachLabel == 'limit' then beatenAt = lapNumber end
@@ -651,7 +702,9 @@ test('past the teacher: the learner keeps finding time against the limit lap', f
   check(sawText(state, 'Find the limit here'), 'the push instruction was shown')
   local joined = table.concat(clips(state), ' ')
   check(joined:find('level_up', 1, true) and joined:find('tip_push', 1, true), 'and spoken')
-  check(joined:find('streak_10', 1, true) and joined:find('licence_up', 1, true), 'stint marks and licences too')
+  -- A brake call can preempt queue entries. Check the completed stint
+  -- and licence announcements actually heard on this trajectory.
+  check(joined:find('streak_20', 1, true) and joined:find('licence_up', 1, true), 'stint marks and licences too')
   print(string.format('        lap 1 %.2f s, teacher %.2f s, lap 45 %.2f s, the car itself %.2f s',
     laps[1] / 1000, teacherMs / 1000, app.best.timeMs / 1000, carMs / 1000))
 end)
@@ -687,7 +740,7 @@ test('driving alone: the coach works against the limit lap built on your own bes
   check(sawText(state, 'Coaching against the limit lap'), 'the panel says what it compares with')
   local report = soloStore[COMBO .. '.report.txt']
   check(report, 'a session report is written')
-  check(report:find('PaceCoach session report', 1, true) and report:find('Laps: 3, 3 clean', 1, true), report)
+  check(report:find('No Notes session report', 1, true) and report:find('Laps: 3, 3 clean', 1, true), report)
   check(report:find('Self-test: everything', 1, true), report)
   check(sawText(state, '.report.txt'), 'and the panel says where it is')
 end)
@@ -704,7 +757,8 @@ test('without any benchmark the coach explains how to get one', function()
 end)
 
 test('live coaching can be switched off, piece by piece', function()
-  local app, state = session({ store = lessonStore })
+  local app, state = session({ store = onlyLaps(lessonStore) })
+  app.settings.calmRadio = false  -- allow live prompts before the first focus is chosen
   local quietAfter
   run(app, state, driveAs(SLOW, { laps = 2.2 }), function(i, s)
     if s.lapCount >= 1 and not quietAfter then
@@ -769,13 +823,13 @@ end)
 
 test('the session log keeps only the newest laps, and can be switched off', function()
   local files = Story.storeWithTeacher(world)
-  local app = Story.run({ world = world, store = files, laps = 8, windows = false })
+  local app = Story.run({ world = world, store = files, laps = config.lap.logKeep + 2, windows = false })
   local logged = Reference.decode(files[COMBO .. '.session.txt'])
   local names = {}
   for name in pairs(logged.laps) do names[#names + 1] = name end
   table.sort(names)
   eq(#names, config.lap.logKeep)
-  eq(names[#names], 'lap008')
+  eq(names[#names], string.format('lap%03d', config.lap.logKeep + 2))
   local quiet = {}
   local app2, state2 = session({ store = quiet })
   app2.settings.sessionLog = false
@@ -893,8 +947,10 @@ test('corner repeat: the focus corner again and again without driving the lap', 
   check(app.lapNumber - lapsAtStart <= 1, 'without driving laps in between: ' .. (app.lapNumber - lapsAtStart))
   check(sawText(state, 'Try 2:'), 'attempts are numbered on the HUD')
   check(sawText(state, 'Corner repeat: T2'), 'and the start is announced')
-  check(#app.lesson.fixed >= 1 and app.lesson.fixed[1].k == 2, 'turn 2 gets sorted by repetition')
-  check(sawText(state, 'T2 sorted'), 'and the coach says so')
+  eq(#app.lesson.fixed, 0, 'a repeat cannot confirm the following straight')
+  check(not sawText(state, 'T2 sorted'), 'hold praise until a full segment is measured')
+  check(sawText(state, 'Repeat mode ends at the exit'), 'the coach explains how to verify the change')
+  check(sawBoard, 'the drill finishes without an unsupported win')
   check(sawGhost, 'the lead car was on the track')
   check(sawCones >= 3, 'cones were out: ' .. sawCones)
   check(sawText(state, 'target ') and sawText(state, 'apex '), 'the corner strip showed the target and the result')
@@ -925,6 +981,83 @@ test('corner repeat says so where the game does not allow it, and has a button',
 end)
 
 print('racing')
+test('one frame of traffic or a cut after the exit cannot earn a focus win', function()
+  for _, incident in ipairs({ 'traffic', 'cut', 'clean' }) do
+    local app, state = session({ store = Story.storeWithTeacher(world), others = { { model = 'other' } } })
+    local injected, focus = false, nil
+    for i, s in ipairs(driveAs(QUICK, { laps = 0.48 })) do
+      state.frame = i
+      if app.segIdx == 2 and not focus then
+        -- Stand in for a measured miss and one verified correction. The
+        -- final attempt still has to make it all the way down the straight.
+        local ref = app.coachPlan.exitTargets[2]
+        local conditions = app.recorder.lap.conditions
+        app.lesson:record(2, { id = 'brakeEarly', lossMs = 900, exitMs = 800,
+          value = 40, reference = app.referenceNumber }, { brakeDiffM = 40,
+          approachKmh = ref.approachKmh, exitKmh = ref.exitKmh - 4,
+          context = conditions and conditions.key })
+        focus = app.lesson:choose()
+        focus.streak, focus.verifiedStreak = 1, 1
+      end
+      local now = not injected and app.cornerResults[2] ~= nil
+      if now then
+        injected = true
+        eq(app.lesson.corners[2].count, 1, 'no early credit')
+      end
+      Fake.drive(s, now and incident == 'cut' and { wheelsOutside = 4 } or nil)
+      Fake.driveOther(1, s, { offLeftM = now and incident == 'traffic' and 2.6 or 100 })
+      script.update(s.dt)
+      if injected and app.segIdx ~= 2 then break end
+    end
+    noErrors(app, state)
+    check(injected and app.segIdx == 3, 'crossed the stretch after T2')
+    local result, corner = app.cornerResults[2], app.lesson.corners[2]
+    eq(#app.lesson.fixed, incident == 'clean' and 1 or 0)
+    if incident == 'traffic' then
+      check(result.traffic and not result.good)
+      eq(corner.count, 1, 'traffic excluded')
+      eq(focus.streak, 1, 'traffic is neutral')
+      eq(focus.tries, 0)
+    elseif incident == 'cut' then
+      eq(result.id, 'offTrack')
+      check(result.detail.offTrack and not result.good)
+      eq(focus.streak, 0)
+      eq(focus.id, 'offTrack')
+    end
+    if incident ~= 'clean' then
+      eq(corner.bestSegMs, nil)
+      for _, played in ipairs(state.plays) do
+        check(played.clip ~= 'fixed' and played.clip ~= 'better' and played.clip ~= 'thats_it',
+          'no praise for ' .. incident)
+      end
+    end
+  end
+end)
+
+test('a missing exit split cannot overwrite an earlier pass', function()
+  local app, state = session({ store = Story.storeWithTeacher(world) })
+  local old, start, lostCell
+  for i, s in ipairs(driveAs(SLOW, { laps = 1.48 })) do
+    state.frame = i
+    Fake.drive(s)
+    if s.lapCount == 1 and app.segIdx == 2 and not old and s.pos * world.lengthM > world.corners[2].apexM then
+      old = app.lesson.corners[2].passes[1].lossMs
+      start = app.segs[2].from
+      lostCell, app.recorder.lap.t[start] = app.recorder.lap.t[start], nil
+    end
+    script.update(s.dt)
+    if lostCell and app.exitJudged then
+      -- Restore it before settlement. An old cached verdict must not be used.
+      app.recorder.lap.t[start], lostCell = lostCell - 500, nil
+    end
+    if old and app.segIdx ~= 2 then break end
+  end
+  noErrors(app, state)
+  check(old and not lostCell and app.segIdx == 3)
+  eq(app.lesson.corners[2].count, 1)
+  eq(app.lesson.corners[2].passes[1].lossMs, old)
+end)
+
 test('the spotter calls a car alongside, and the coach stays out of a fight', function()
   local app, state = session({ store = Story.storeWithTeacher(world), others = { { model = 'another_car' } } })
   local c2 = world.corners[2]
@@ -1061,7 +1194,7 @@ test('a newer version on GitHub is fetched and installed by itself', function()
   eq(state.store[root .. '/src/config.lua'], '-- config 9.9.9')
   eq(#state.store[root .. '/sounds/new_clip.wav'], 900)
   eq(fetched(state), 4, 'the list and three files')
-  check(sawText(state, 'PaceCoach 9.9.9 installed'), 'and says so')
+  check(sawText(state, 'No Notes 9.9.9 installed'), 'and says so')
   noErrors(app, state)
 end)
 
@@ -1083,14 +1216,14 @@ test('with automatic installing switched off it asks first', function()
   panel.tab = 'Settings'
   idle(app, state, 6)
   eq(app.updater.state, 'available')
-  check(sawText(state, 'PaceCoach 9.9.9 is available'), 'a note appears')
+  check(sawText(state, 'No Notes 9.9.9 is available'), 'a note appears')
   check(sawText(state, 'Version 9.9.9 is available.'), 'and the Settings tab shows it')
   eq(state.store[root .. '/PaceCoach.lua'], nil)
   state.click = 'Update now'
   idle(app, state, 1)
   eq(state.click, nil, 'the button was there')
   eq(app.updater.state, 'done')
-  state.click = 'Reload PaceCoach now'
+  state.click = 'Reload No Notes now'
   idle(app, state, 0.1)
   eq(state.unloaded, 1, 'the app asks CSP to unload it')
 end)
