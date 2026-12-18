@@ -2,7 +2,7 @@
 -- These are starting values; they are meant to be tuned after real laps.
 
 return {
-  version = '0.11.0',
+  version = '0.12.0',
 
   grid = {
     cellM = 2,          -- target cell length along the track
@@ -331,7 +331,7 @@ return {
     minLapMs = 20000,
     jumpFraction = 0.05,     -- moving further than this in one frame is a teleport
     officialToleranceMs = 1500,
-    logKeep = 6,             -- laps of the current session kept on disk for the replay
+    logKeep = 20,             -- laps of the current session kept on disk for the replay
   },
 
   mistakes = {
@@ -346,6 +346,12 @@ return {
     offtrack = { wheels = 3, holdS = 0.25 },
     coast = { minKmh = 60, pedal = 0.05, distM = 50 },
     sawing = { minKmh = 60, ampDeg = 12, windowS = 2.5, count = 5 },
+  },
+
+  support = {
+    advance = 3, restore = 2,    -- qualifying laps to fade, struggling laps to restore
+    margin = 0.012, recover = 0.024,
+    paceLaps = 9, attempts = 10, keep = 60,
   },
 
   recall = {

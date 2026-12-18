@@ -60,11 +60,19 @@ local function start(clip, volume)
   return ok
 end
 
+-- Mode filtering belongs at the radio, including queued and playing clips.
+-- A spotter call must survive even a transition into Solo.
+local function allowed(clip, navigation)
+  if navigation == 'spotter' or not Voice.mode or Voice.mode == 'guided' then return true end
+  if Voice.mode == 'solo' then return false end
+  return navigation or (Voice.mode == 'light' and (clip == 'brake' or clip == 'beep'))
+end
+
 -- Queues a clip. urgent = true drops everything waiting and speaks now.
 -- maxAgeS: drop the clip if it has waited longer than this (for cues that
 -- are only worth saying at the moment they apply).
 function Voice.say(clip, volume, urgent, maxAgeS, navigation)
-  if Voice.routeOnly and not navigation then return end
+  if not allowed(clip, navigation) then return end
   if Voice.disabled or not Voice.dir then return end
   if not Voice.index[clip] then
     Voice.missing = clip                    -- an older sounds folder: stay silent, say so in Diagnostics
@@ -81,16 +89,15 @@ function Voice.say(clip, volume, urgent, maxAgeS, navigation)
   Voice.queue[#Voice.queue + 1] = { clip = clip, volume = volume or 1, t = Voice.clock, maxAgeS = maxAgeS, navigation = navigation }
 end
 
--- On entering a memory lap, discard even a queued correction from the
--- previous lap. Route calls and the spotter still have the radio.
-function Voice.setRouteOnly(on)
-  if Voice.routeOnly == on then return end
-  Voice.routeOnly = on
-  if not on then return end
+function Voice.setMode(mode)
+  if Voice.mode == mode then return end
+  Voice.mode = mode
+  Voice.routeOnly = mode == 'memory' or mode == 'route'
   for i = #Voice.queue, 1, -1 do
-    if not Voice.queue[i].navigation then table.remove(Voice.queue, i) end
+    local item = Voice.queue[i]
+    if not allowed(item.clip, item.navigation) then table.remove(Voice.queue, i) end
   end
-  if Voice.playing and not Voice.playing.navigation then
+  if Voice.playing and not allowed(Voice.playing.clip, Voice.playing.navigation) then
     local held = Voice.held[#Voice.held]
     if held then pcall(function() held.event:stop() end) end
     Voice.playing = nil

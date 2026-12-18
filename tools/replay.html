@@ -95,6 +95,44 @@ button[aria-pressed=true]:not(#sound) { background: #ffda5414; color: var(--yell
 .summary h2 { color: var(--yellow) }
 .summary button { border-color: #485157 }
 .summary button:first-child { color: var(--yellow) }
+#independence { margin-top: 20px; padding: 16px 18px }
+#independence .split { flex-wrap: wrap; gap: 5px 16px }
+#independence h2 { font-size: 19px; letter-spacing: -.03em }
+#lapStrip { display: grid; grid-template-columns: repeat(auto-fit, minmax(53px, 1fr)); gap: 4px; margin: 14px 0 }
+#lapStrip button {
+  --ribbon: #939ca5; display: grid; justify-items: center; gap: 4px;
+  padding: 9px 0 7px; background: var(--well); border-radius: 4px;
+  box-shadow: inset 0 3px var(--ribbon); font: 600 14px/1.1 var(--mono);
+}
+#lapStrip button[data-mode="guided"] { --ribbon: #e6e9ed }
+#lapStrip button[data-mode="light"] { --ribbon: #95bbd8 }
+#lapStrip button[data-mode="route"] { --ribbon: #70cdd1 }
+#lapStrip button[data-mode="solo"] { --ribbon: var(--gas) }
+#lapStrip button[data-mode="memory"] { --ribbon: #c4a3ff }
+#lapStrip button:hover { background: #252b2e }
+#lapStrip button[aria-current="true"] { border-color: var(--yellow); background: #ffda5412; color: var(--yellow) }
+#lapStrip span { color: var(--ribbon); font: 600 11px/1 var(--body) }
+#lapStrip small { font: 11px/1 var(--body); color: var(--muted) }
+#lapStrip button[data-quality="invalid"] small { color: var(--brake) }
+#lapStrip button[data-quality="traffic"] small { color: var(--yellow) }
+#soloStats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; border-top: 1px solid var(--line); padding-top: 14px }
+#soloStats div { display: block }
+#soloStats dd { font-size: clamp(15px, 1.65vw, 19px); letter-spacing: -.045em; margin: 5px 0 2px }
+#soloStats small { display: block; font-size: 12px; color: var(--muted) }
+#independence details { border: none; padding: 0; margin-top: 6px }
+#independence summary { padding: 6px 0 0; color: var(--muted) }
+#independence details p { margin: 8px 0 0 }
+#recordedMode { color: var(--yellow); letter-spacing: 0 }
+#soloRange { margin-top: 12px; font-size: 13px; font-variant-numeric: tabular-nums }
+#scripted { color: var(--yellow); margin-left: 8px; vertical-align: middle }
+@media (max-width: 760px) {
+  #independence { padding: 12px }
+  #soloStats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 8px }
+  #soloStats dt { font-size: 10px; letter-spacing: .025em }
+  #soloStats dd { font-size: clamp(13px, 4vw, 17px) }
+  #lapStrip { grid-template-columns: repeat(auto-fit, minmax(50px, 1fr)) }
+  #recordedMode { font-size: 10px }
+}
 .results { margin: 30px 0 20px }
 .results h2 { font-size: 22px; letter-spacing: -.035em }
 .results .split { flex-wrap: wrap; margin-bottom: 12px }
@@ -124,6 +162,14 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
 .challenge strong { color: var(--yellow); margin-right: 10px }
 .challenge button, #another { background: var(--yellow); color: var(--bg) }
 .challenge button:hover:not(:disabled), #another:hover:not(:disabled) { background: #ffe797 }
+#jumpSolo { background: transparent; color: var(--ink); border-color: #675f47 }
+#jumpSolo:hover { background: #35332a }
+.challenge .group { gap: 7px }
+@media (max-width: 640px) {
+  .challenge.has-solo { flex-wrap: wrap; gap: 8px }
+  .challenge.has-solo .group { width: 100% }
+  .challenge.has-solo button { flex: 1; padding-inline: 8px; min-height: 44px }
+}
 #exercise { color: var(--ink); width: min(590px, 96vw); max-width: 96vw; padding: clamp(14px, 4vw, 25px); overflow: auto; overscroll-behavior: contain }
 #exercise::backdrop { background: #07090b }
 #exercise h2 { font-size: clamp(21px, 4vw, 28px); letter-spacing: -.035em; line-height: 1.15; margin: 14px 0 8px; text-wrap: balance }
@@ -226,7 +272,10 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
   <noscript>Enable JavaScript to play this offline session.</noscript>
   <div id="challenge" class="challenge split" hidden>
     <p><strong>Read the lap</strong><span class="hint" id="invitation"></span></p>
-    <button id="begin" type="button" aria-haspopup="dialog">Try it →</button>
+    <div class="group">
+      <button id="begin" type="button" aria-haspopup="dialog">Try it →</button>
+      <button id="jumpSolo" type="button" hidden>Jump to first Solo</button>
+    </div>
   </div>
   <dialog class="panel" id="exercise" aria-labelledby="question" aria-describedby="instructions">
     <div class="split">
@@ -274,7 +323,11 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
         <div class="readout"><span id="speed"></span><span class="label">km/h</span></div>
       </div>
       <div class="console">
-        <div class="split"><h2 class="label">Coach HUD</h2><span class="label" id="version"></span></div>
+        <div class="split">
+          <h2 class="label" id="hudLabel">Coach HUD</h2>
+          <span class="label" id="recordedMode" hidden></span>
+          <span class="label" id="version"></span>
+        </div>
         <canvas id="hud" role="img" aria-label="PaceCoach in-game overlay"></canvas>
         <div id="compare" aria-label="Approximate speed at each point in the turn">
           <span class="label" id="compareTurn"></span>
@@ -335,6 +388,26 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
       </div>
     </div>
   </section>
+  <section class="panel" id="independence" aria-labelledby="soloHeading" hidden>
+    <div class="split">
+      <h2 id="soloHeading">Driving solo <span class="label" id="scripted" hidden>Scripted demo</span></h2>
+      <p class="hint" id="modeDetail"></p>
+    </div>
+    <div id="lapStrip" role="group" aria-label="Recorded guidance by lap. Select a lap to replay it."></div>
+    <dl id="soloStats">
+      <div><dt>Clean Solo laps</dt><dd id="cleanRate"></dd><small id="rateNote"></small></div>
+      <div><dt>Solo median</dt><dd id="soloMedian"></dd><small id="medianNote"></small></div>
+      <div><dt>vs previous Solo</dt><dd id="soloTrend"></dd><small id="trendNote"></small></div>
+      <div><dt>vs Guided</dt><dd id="guidedGap"></dd><small id="guidedNote"></small></div>
+    </dl>
+    <p class="hint" id="soloRange" hidden></p>
+    <details>
+      <summary>How to read your progress</summary>
+      <p>Guided gives full coaching. Light keeps directions and brake prompts. Route keeps directions alone. Solo keeps only the spotter. Memory is a separate exercise.</p>
+      <p>The clean count covers up to ten recent Solo laps, counting clean and invalid attempts. Traffic and skipped laps stay out. Pace compares your last three clean Solo laps with the three before them and the last three clean Guided laps in this replay. A change within 0.1% counts as steady.</p>
+      <p id="recreatedNote" hidden>Lap labels record the original guidance. The replay reconstructs the HUD and voice, so the cues can differ from the ones you had in the car.</p>
+    </details>
+  </section>
   <section class="results" aria-labelledby="timing">
     <div class="split">
       <h2 id="timing">Lap by lap</h2>
@@ -367,6 +440,84 @@ const AUDIO = /*AUDIO*/null;
 const T = 0, LAP = 1, LT = 2, X = 3, Z = 4, H = 5, GX = 6, GZ = 7, V = 8, GAS = 9, BRK = 10;
 const REF_V = 11, REF_GAS = 12, REF_BRK = 13, D = 14, DRAW = 15, POS = 16;
 
+// Only explicitly marked laps contribute. An old lap can be valid for
+// timing without recording the guidance level or whether traffic intervened.
+function independenceProgress(laps) {
+  const modes = new Map([
+    ['guided', ['Guided', 'Full coaching']], ['light', ['Light', 'Directions and brake prompts']],
+    ['route', ['Route', 'Directions only']], ['solo', ['Solo', 'Spotter only']],
+    ['memory', ['Memory', 'Manual exercise']],
+  ]);
+  if (!laps.some(lap => modes.has(lap.help))) return null;
+  const status = new Map([['clean', 'Clean'], ['invalid', 'Invalid'], ['traffic', 'Traffic'], ['skip', 'Skipped']]);
+  const items = laps.map(lap => {
+    const [label, detail] = modes.get(lap.help) || ['Unknown', 'Guidance unrecorded'];
+    const quality = !status.has(lap.quality) ? null :
+      lap.valid === false && lap.quality === 'clean' ? 'invalid' : lap.quality;
+    return { lap, label, detail, quality, status: status.get(quality) || 'Unrated' };
+  });
+  const solo = items.filter(i => i.lap.help === 'solo');
+  const recent = solo.filter(i => i.quality === 'clean' || i.quality === 'invalid').slice(-10);
+  const timed = i => i.quality === 'clean' && Number.isFinite(i.lap.ms) && i.lap.ms > 0;
+  const clean = solo.filter(timed);
+  const guided = items.filter(i => i.lap.help === 'guided' && timed(i));
+  function median(group) {
+    if (group.length !== 3) return null;
+    return group.map(i => i.lap.ms).sort((a, b) => a - b)[1];
+  }
+  function spread(group) {
+    if (group.length !== 3) return null;
+    const times = group.map(item => item.lap.ms);
+    return Math.max(...times) - Math.min(...times);
+  }
+  const latest = clean.slice(-3), earlier = clean.slice(-6, -3);
+  const pace = median(latest);
+  function compare(group) {
+    const baseline = median(group);
+    if (pace === null || baseline === null) return null;
+    const ms = pace - baseline;
+    const change = Math.abs(ms) * 1000 <= baseline ? 'steady' : ms < 0 ? 'faster' : 'slower';
+    return { baseline, ms, change };
+  }
+  return {
+    items, pace, soloCount: clean.length, guidedCount: guided.length,
+    cleanAttempts: recent.filter(i => i.quality === 'clean').length, attempts: recent.length,
+    previous: compare(earlier), guided: compare(guided.slice(-3)),
+    spread: spread(latest), previousSpread: spread(earlier),
+    firstSolo: solo.length && items.some(i => modes.has(i.lap.help) && i.lap.help !== 'solo') ? solo[0].lap : null,
+  };
+}
+
+// The radio may have no events for an entire Solo lap. A mode transition
+// must still clear the last navigation call, including its replay button.
+function replayRadio(says, speak, silence) {
+  const spotter = new Set(['car_left', 'car_right', 'three_wide', 'clear']);
+  let next = 0, lap = null, call = null;
+  return {
+    get call() { return call; },
+    update(now, firstFrameTime, time, seeking) {
+      const start = now.t0 ?? firstFrameTime;
+      const solo = now.help === 'solo';
+      const belongs = entry => entry && (!solo || (entry[0] > start && spotter.has(entry[1])));
+      const previous = call;
+      if (seeking || (solo && lap !== now && !belongs(call))) {
+        silence();
+        call = null;
+      }
+      if (seeking) next = 0;
+      while (next < says.length && says[next][0] <= time) {
+        const entry = says[next++];
+        if (!belongs(entry)) continue;
+        call = entry;
+        if (!seeking) speak(entry[1]);
+      }
+      const changed = lap !== now || call !== previous || seeking;
+      lap = now;
+      return changed;
+    },
+  };
+}
+
 // Build each comparison from the driver's own samples. No ghost, global delta,
 // post-lap diagnosis or nominal target participates in the answer.
 function readLapQuestions(data, random = Math.random) {
@@ -377,7 +528,8 @@ function readLapQuestions(data, random = Math.random) {
     if (row) row.push(f);
   }
   function measure(lap, c) {
-    if (!lap.valid) return null;
+    if (!lap.valid || lap.quality === 'traffic' || lap.quality === 'invalid') return null;
+    if (lap.quality === 'skip' && lap.help && lap.help !== 'unknown') return null;
     const row = rows[lap.n - 1], start = c.from / N, end = c.to / N;
     // Exclude incomplete sections, timing-line wraps and sparse samples.
     if (!(start < c.pos && c.pos < end) || !row.length || row[0][POS] > start) return null;
@@ -501,7 +653,7 @@ function readLapQuestions(data, random = Math.random) {
     });
   }
   let t = 0, playing = false, rate = 1, voice = !!AUDIO && Object.keys(AUDIO).length > 0;
-  let previousStamp = 0, request = 0, sayPtr = 0, activeClip = null;
+  let previousStamp = 0, request = 0, activeClip = null;
   let currentLap, currentTurn, pinned = null, looping = false;
   const clips = new Map();
 
@@ -764,8 +916,74 @@ function readLapQuestions(data, random = Math.random) {
     }
   }
 
+  const independence = independenceProgress(laps);
+  function buildIndependence() {
+    if (R.reconstructed) $('hudLabel').textContent = 'Recreated HUD';
+    if (!independence) return;
+    const p = independence;
+    $('independence').hidden = $('recordedMode').hidden = false;
+    $('scripted').hidden = R.mode !== 'sim';
+    $('recreatedNote').hidden = !R.reconstructed;
+    $('jumpSolo').hidden = !p.firstSolo;
+    if (p.firstSolo) {
+      $('challenge').classList.toggle('has-solo', true);
+      $('jumpSolo').textContent = 'First Solo · Lap ' + pad(p.firstSolo.n) + ' →';
+      $('jumpSolo').addEventListener('click', () => {
+        seek(F[p.firstSolo.first][T]);
+        $('play').focus({ preventScroll: true });
+        $('player').scrollIntoView({ block: 'start' });
+      });
+    }
+    for (const item of p.items) {
+      const { lap, label, detail, status } = item;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.mode = lap.help || 'unknown';
+      button.dataset.quality = item.quality || 'unknown';
+      button.textContent = pad(lap.n);
+      const mode = document.createElement('span'), tag = document.createElement('small');
+      mode.textContent = label; tag.textContent = status;
+      button.append(mode, tag);
+      button.title = 'Replay lap ' + lap.n + ' · ' + label + ' · ' + detail + ' · ' + status;
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('click', () => {
+        seek(F[lap.first][T]);
+        $('play').focus({ preventScroll: true });
+        $('player').scrollIntoView({ block: 'start' });
+      });
+      $('lapStrip').append(button);
+    }
+    $('cleanRate').textContent = p.attempts ? p.cleanAttempts + ' / ' + p.attempts : '—';
+    $('rateNote').textContent = p.attempts ? 'Recent attempts · up to 10' : 'No Solo attempts counted';
+    $('soloMedian').textContent = p.pace ? lapTime(p.pace) : '—';
+    $('medianNote').textContent = p.pace ? 'Last 3 clean laps' : p.soloCount + ' of 3 clean Solo laps';
+    if (p.spread !== null) {
+      const seconds = ms => (ms / 1000).toFixed(3) + ' s';
+      $('soloRange').hidden = false;
+      $('soloRange').textContent = 'Solo spread · ' + seconds(p.spread) + ' across the last 3 clean laps' +
+        (p.previousSpread === null ? '' : ' · ' + seconds(p.previousSpread) + ' across the previous 3');
+    }
+    function comparison(stat, note, result, label, pending) {
+      $(stat).textContent = !result ? '—' : result.change === 'steady' ? 'Steady' :
+        (Math.abs(result.ms) / 1000).toFixed(3) + ' s ' + result.change;
+      if (result && result.change !== 'steady') $(stat).className = gain(result.ms);
+      $(note).textContent = result ? label + ' · ' + lapTime(result.baseline) : pending;
+    }
+    comparison('soloTrend', 'trendNote', p.previous, 'Previous 3', p.soloCount + ' of 6 clean Solo laps');
+    comparison('guidedGap', 'guidedNote', p.guided, 'Last 3 Guided',
+      p.guidedCount < 3 ? p.guidedCount + ' of 3 clean Guided laps' : 'Needs 3 clean Solo laps');
+  }
+
   function showLap(lap) {
     currentLap = lap;
+    if (independence) {
+      const item = independence.items[lap.n - 1];
+      $('modeDetail').textContent = 'Lap ' + pad(lap.n) + ' · ' + item.label + ' · ' + item.detail + ' · ' + item.status;
+      $('recordedMode').textContent = item.label;
+      for (const [i, button] of Array.from($('lapStrip').children).entries()) {
+        button.setAttribute('aria-current', String(i === lap.n - 1));
+      }
+    }
     $('lap').value = lap.n;
     $('lapLength').textContent = ' / ' + lapTime(lap.ms);
     for (const [i, row] of Array.from($('ladder').children).entries()) {
@@ -810,11 +1028,13 @@ function readLapQuestions(data, random = Math.random) {
 
   // Time-stamped captions work independently of sound and playback speed.
   const hasAudio = voice;
+  const radio = replayRadio(R.says, speak, silence);
   function showCaption() {
-    const call = R.says[sayPtr - 1], el = $('caption');
+    const call = radio.call, el = $('caption');
     el.disabled = !call; el.replaceChildren();
     if (!call) {
-      el.textContent = R.says.length ? 'Waiting for first call' : 'No radio calls recorded';
+      el.textContent = laps[F[frameAt(t)][LAP] - 1].help === 'solo' ? 'Solo · Spotter only' :
+        R.says.length ? 'Waiting for first call' : 'No radio calls recorded';
       return;
     }
     const f = F[frameAt(call[0])], stamp = document.createElement('time');
@@ -842,13 +1062,8 @@ function readLapQuestions(data, random = Math.random) {
     });
   }
   function callsTo(time, seeking) {
-    const was = sayPtr;
-    if (seeking) sayPtr = 0;
-    while (sayPtr < R.says.length && R.says[sayPtr][0] <= time) {
-      const call = R.says[sayPtr++];
-      if (!seeking) speak(call[1]);
-    }
-    if (seeking || was !== sayPtr) showCaption();
+    const lap = laps[F[frameAt(time)][LAP] - 1];
+    if (radio.update(lap, F[lap.first][T], time, seeking)) showCaption();
   }
 
   function render() {
@@ -885,7 +1100,7 @@ function readLapQuestions(data, random = Math.random) {
     else silence();
   }
   function seek(time, chapter = null, repeat = false) {
-    silence(); previousStamp = 0;
+    previousStamp = 0;
     t = clamp(time, 0, END); pinned = chapter; looping = repeat;
     $('loop').setAttribute('aria-pressed', String(looping));
     callsTo(t, true); render(); playLabel();
@@ -924,9 +1139,12 @@ function readLapQuestions(data, random = Math.random) {
   for (const b of document.querySelectorAll('.rate')) b.addEventListener('click', () => setRate(Number(b.dataset.rate)));
   $('sound').addEventListener('click', () => { voice = !voice; silence(); audioLabel(); });
   $('caption').addEventListener('click', () => {
-    const call = R.says[sayPtr - 1];
+    const call = radio.call;
     if (!call) return;
-    voice = hasAudio; setRate(1); seek(Math.max(0, call[0] - .35)); setPlaying(true);
+    const earliest = currentLap.help === 'solo' ? F[currentLap.first][T] : 0;
+    voice = hasAudio; setRate(1); seek(Math.max(earliest, call[0] - .35));
+    if (call[0] <= t) speak(call[1]);
+    setPlaying(true);
   });
   $('lap').addEventListener('change', () => changeLap(Number($('lap').value)));
   $('loop').addEventListener('click', () => {
@@ -1100,7 +1318,7 @@ function readLapQuestions(data, random = Math.random) {
   $('compareRef').textContent = R.refName || 'No ghost';
   $('source').textContent = R.mode === 'real'
     ? 'PaceCoach ran again on your saved laps. The HUD and calls can differ from what you heard in the car. The files omit lock-ups, slides and track limits. Recorded invalid laps are excluded from the timing comparison.'
-    : 'A simulated learner tries one change per lap on a test circuit. The HUD and voice come from PaceCoach. This demo shows how the coach responds, without measuring a human driver’s progress.';
+    : 'This scripted driver practises the suggested change after every lap, even when the radio is quiet. PaceCoach generates the HUD and calls. The times illustrate how progress is measured. Human results will vary.';
   $('guide').textContent = 'The overhead view reconstructs the track. Road width and kerbs are illustrative. ' + (R.refName
     ? 'Yellow is the driver. White is the ghost. The reference line turns red under braking and mint at high throttle. The dashed pedal traces and time gap always compare against the ' + R.refName.toLowerCase() + ' at the same point on track, even when the HUD changes its target.'
     : 'No valid reference was available, so this replay shows only the driver’s own data.');
@@ -1111,7 +1329,7 @@ function readLapQuestions(data, random = Math.random) {
     b.setAttribute('aria-label', b.title);
     b.addEventListener('click', () => cueTurn(currentLap, k)); $('turns').append(b);
   });
-  buildLadder(); audioLabel(); setupExercise();
+  buildLadder(); buildIndependence(); audioLabel(); setupExercise();
   const first = laps[0];
   const preview = R.mode === 'sim' && corners.length ? atPosition(first, corners[0].pos)[T] - .9 : 0;
   seek(preview);

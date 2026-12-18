@@ -35,6 +35,7 @@ end
 local config = require('src/config')
 local Track = require('src/track')
 local Recorder = require('src/recorder')
+local Reference = require('src/reference')
 local Synth = require('synth')
 local world, runOpts, real
 if sessionFile then
@@ -211,12 +212,21 @@ runOpts.onFrame = function(a, st, s, lapIndex)
     current, rowStart = {}, {}
     st.window.x, st.window.y = 460, 390
     -- The app checks this flag a quarter-second after the timing line.
-    if real then st.car.isLastLapValid = real.valid[lapIndex - 1] ~= false end
+    if real then
+      st.car.isLastLapValid = real.valid[lapIndex - 1] ~= false
+      a.playbackHelp = real.help[lapIndex] or real.help[#real.laps]
+    end
     teacher = teacher or a.teacherLap
     lapStart[lapIndex] = lapStart[lapIndex] or clock
   end
 runOpts.afterDraw = function(a, st, s, lapIndex)
     count = count + 1
+    -- Story calls onFrame *after* updating. Prime the next mode after this
+    -- draw so even the first update over the line uses the recorded help.
+    local nextSample = real and real.samples[count + 1]
+    if nextSample and nextSample.lapCount ~= s.lapCount then
+      a.playbackHelp = real.help[nextSample.lapCount + 1] or a.playbackHelp
+    end
     clock = clock + s.dt
     for i = playsSeen + 1, #st.plays do
       says[#says + 1] = string.format('[%.3f,%s,%s]', clock, str(st.plays[i].clip), str(SPOKEN[st.plays[i].clip] or st.plays[i].clip))
@@ -252,14 +262,19 @@ runOpts.onLap = function(a, _, lapNumber, lapMs)
     local f = a.lesson.focus
     local c = f and a.track.corners[f.k]
     local lv = a.level
-    local valid = not real or real.valid[lapNumber] == true
+    local help, quality, valid
+    if real then
+      help, quality, valid = real.help[lapNumber], real.quality[lapNumber], real.valid[lapNumber]
+    else
+      help, quality, valid = Reference.lapFlags(a.laps[#a.laps])
+    end
     local focus = valid and f and a.focusText(f)
     local short = focus and ((f.streak or 0) > 0 and focus or S.remedy[f.id].short)
-    lapRows[#lapRows + 1] = string.format('{"n":%d,"ms":%d,"t0":%.3f,"focus":%s,"vs":%s,"level":%s,"valid":%s,"turn":%s,"advice":%s}',
+    lapRows[#lapRows + 1] = string.format('{"n":%d,"ms":%d,"t0":%.3f,"focus":%s,"vs":%s,"level":%s,"valid":%s,"help":%s,"quality":%s,"turn":%s,"advice":%s}',
       lapNumber, U.round(real and real.laps[lapNumber] or lapMs), lapStart[lapNumber] or 0,
       focus and str(c.name .. ' · ' .. short) or 'null',
       str(S.benchmark[a.coachLabel] or '-'), lv and str(S.level[lv.id]) or 'null',
-      tostring(valid), focus and f.k or 'null', focus and str(focus) or 'null')
+      tostring(valid), str(help), str(quality), focus and f.k or 'null', focus and str(focus) or 'null')
   end
 app, state, laps = Story.run(runOpts)
 assert(not app.lastError, app.lastError)
@@ -285,7 +300,7 @@ end
 
 local out = {
   '{"fps":', num(60 / EVERY), ',"version":', str(app.version), ',"lengthM":', num(world.lengthM),
-  ',"mode":', str(real and 'real' or 'sim'),
+  ',"mode":', str(real and 'real' or 'sim'), ',"reconstructed":', tostring(real ~= nil),
   ',"refName":', teacher and str(app.teacherLap and 'Teacher' or 'Session best') or 'null',
   ',"teacherMs":', teacher and tostring(U.round(teacher.timeMs)) or 'null',
   ',"carMs":', real and 'null' or tostring(U.round(Story.carLimitMs(world))),

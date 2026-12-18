@@ -5,6 +5,7 @@ local G = require('src/gfx')
 local S = require('src/strings')
 local U = require('src/util')
 local config = require('src/config')
+local Support = require('src/support')
 
 local Hud = {}
 local C = G.colors
@@ -53,12 +54,13 @@ local CUE_BG = { brake = C.brakeBg, lift = C.liftBg, throttle = C.goodBg, info =
 local function cornerCard(app, W, s)
   local card, spot = app.card, app.spot
   local traffic = app.inTraffic or (spot and (spot.traffic or spot.left or spot.right))
-  local memory = app.recall and app.recall.active
+  local mode = app.support and app.support.mode or 'guided'
+  local memory, route, light = mode == 'memory', mode == 'route', mode == 'light'
   local cue = card.cue
-  if memory then cue = nil end
+  if memory or route or (light and cue == 'throttle') then cue = nil end
   if traffic and cue == 'throttle' then cue = nil end
   local live = app.liveCue
-  if memory or cue or traffic or app.lost or not (live and app.clock < live.untilT) then live = nil end
+  if mode ~= 'guided' or cue or traffic or app.lost or not (live and app.clock < live.untilT) then live = nil end
   local c = (live and live.corner) or (cue and card.cueCorner) or card.corner
   local tone = cue or (live and live.def.tone)
   local ink = tone and tone ~= 'brake' and C.ink or C.white
@@ -88,7 +90,7 @@ local function cornerCard(app, W, s)
     if hint and hint ~= '' then
       hint = string.format(hint, S.who[app.coachLabel] or 'the benchmark')
       G.text(hint, G.fitSize(hint, 14 * s, right - x), x, 83 * s, ink)
-    elseif card.target and card.target.minKmh and c == card.corner and cue ~= 'throttle' then
+    elseif mode == 'guided' and card.target and card.target.minKmh and c == card.corner and cue ~= 'throttle' then
       G.text(gearText(card.target.gear) .. ' gear, ' .. speedText(card.target.minKmh, app.settings.mph),
         16 * s, x, 81 * s, ink)
     end
@@ -98,7 +100,9 @@ local function cornerCard(app, W, s)
   local source = app.coachLabel or 'estimate'
   local label = (S.benchmark[source] or source):upper()
   if app.roughLap and not app.best and not app.benchmark then label = S.hud.practice end
-  if memory then label = 'MEMORY LAP' end
+  if memory then label = 'MEMORY LAP'
+  elseif route then label = 'ROUTE'
+  elseif light then label = 'LIGHT' end
   G.mark(x + 2 * s, 13 * s, s, accent)
   G.text(label, 12 * s, x + 26 * s, 10 * s, C.dim)
   if side then G.textRight(side, 14 * s, right, 8 * s, C.red) end
@@ -108,19 +112,25 @@ local function cornerCard(app, W, s)
   G.text(tag, size, x, 26 * s + (29 * s - size) / 2, C.white)
   G.textRight(dist, dsize, right, 26 * s + (29 * s - dsize) / 2, C.white)
 
-  if memory then
-    G.text('Route only   /   ' .. app.recall.name .. ' exit check', 15 * s, x, 70 * s, C.dim)
+  if memory or route then
+    local nextMode = app.support.next
+    local note = route and 'Directions only' or 'Memory lap'
+    if memory and app.recall then note = 'Route only   /   ' .. app.recall.name .. ' exit check' end
+    if route and nextMode ~= mode then note = Support.names[nextMode] .. ' at the next timing line' end
+    G.text(note, 15 * s, x, 70 * s, C.dim)
     return h + 4 * s, true
   end
   local tg, target = card.target
-  if tg and tg.minKmh then
+  if light then
+    target = 'Directions and braking'
+  elseif tg and tg.minKmh then
     target = gearText(tg.gear) .. ' gear, ' .. speedText(tg.minKmh, app.settings.mph)
   elseif not app.settings.beginner and card.estKmh and card.estKmh > 0 then
     target = '~' .. speedText(card.estKmh, app.settings.mph) .. ' ' .. S.status.estimate
   end
   local nextTurn = card.nextCorner
   local follow
-  if nextTurn and (card.phase == 'exit' or (card.nextGapM or math.huge) <= 250) then
+  if not light and nextTurn and (card.phase == 'exit' or (card.nextGapM or math.huge) <= 250) then
     follow = S.status.thenWord .. ' ' .. nextTurn.name .. ' ' .. cornerWords(nextTurn)
     if card.phase == 'exit' then follow = follow .. ' in ' .. distanceText(card.nextGapM or 0) end
   end
@@ -392,6 +402,23 @@ local function tipCard(app, W, s, y)
   return y + h + 6 * s
 end
 
+-- No map, arrows, racing line, deltas or instructional text on Solo laps.
+-- Leave room for the spotter even if the driver has voice switched off.
+local function soloCard(app, W, s)
+  local spot = app.spot
+  local side = spot and (spot.left or spot.right)
+  local label = app.settings.spotter and 'Spotter only' or 'Coach off'
+  if app.support.next ~= 'solo' then label = Support.names[app.support.next] .. ' at the next line' end
+  if side then
+    label = (spot.left and spot.right and S.spot.threeWide or spot.left and S.spot.carLeft or S.spot.carRight).text
+  end
+  G.rect(0, 0, W, 42 * s, side and C.brakeBg or C.cardBg, 6 * s)
+  G.mark(16 * s, 16 * s, s, side and C.white or C.green)
+  G.text('SOLO', 16 * s, 43 * s, 10 * s, C.white)
+  G.textRight(label, (side and 21 or 15) * s, W - 15 * s, (side and 7 or 11) * s, side and C.white or C.dim)
+  if app.lastError then G.text(S.status.error, 13 * s, 10 * s, 46 * s, C.red) end
+end
+
 function Hud.draw(app)
   local win = ui.windowSize()
   local W = win.x
@@ -399,6 +426,8 @@ function Hud.draw(app)
   local s = W / 460
   local y, urgent
 
+  local support = app.support
+  if app.state == 'ready' and support and support.mode == 'solo' then return soloCard(app, W, s) end
   if app.state == 'incompatible' then
     y = statusCard(S.status.incompatible, W, s)
   elseif app.state == 'init' or app.state == 'sampling' then
@@ -414,12 +443,24 @@ function Hud.draw(app)
     y = statusCard(S.status.loading, W, s)
   end
 
-  if app.recall and app.recall.active and not app.lastError then return end
+  if support and support.mode ~= 'guided' then
+    if support.mode == 'light' and support.next ~= support.mode and not urgent then
+      G.text(Support.names[support.next] .. ' at the next line', 14 * s, 12 * s, y, C.yellow)
+    end
+    if app.lastError then G.text(S.status.error, 13 * s, 10 * s, y + 20 * s, C.red) end
+    return
+  end
   local ready = app.card and app.card.ready and app.state == 'ready'
   local simple = app.settings.beginner
   local tip = app.settings.showTips and app.tip and app.clock < app.tip.untilT
   local focus, before = false, y
-  if ready and not urgent then
+  if ready and not urgent and support and support.next ~= support.mode and not app.settings.repeatCorner
+      and (app.car.lapTimeMs or 0) < 6500 then
+    G.rect(0, y, W, y + 34 * s, C.focusBg, 6 * s)
+    G.text(Support.names[support.next] .. ' at the next timing line', 16 * s, 14 * s, y + 6 * s, C.cyan)
+    y = y + 38 * s
+    focus = true
+  elseif ready and not urgent then
     y = focusRow(app, W, s, y)
     focus = y > before
   end

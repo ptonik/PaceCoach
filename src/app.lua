@@ -25,6 +25,8 @@ local Incidents = require('src/incidents')
 local Study = require('src/study')
 local Spotter = require('src/spotter')
 local Stint = require('src/stint')
+local Support = require('src/support')
+local Split = require('src/solo_split')
 local Licence = require('src/licence')
 local Drill = require('src/drill')
 local Sim = require('src/sim')
@@ -82,7 +84,7 @@ end
 -- Tips and toasts -----------------------------------------------------------
 
 local function showTip(tip, seconds)
-  if App.recall and App.recall.active then return end
+  if App.support and App.support.mode ~= 'guided' then return end
   local current = App.tip
   if current and App.clock < current.untilT and (current.rank or 99) < (tip.rank or 99)
       and App.clock - current.at < 2 then
@@ -271,6 +273,7 @@ local function buildTrack(points)
   App.points = points
   App.track = track
   App.segs = Metrics.segments(track)
+  App.support.split = Split.review(App.support.rows, App.segs)
   App.plan = Track.plan(track, App.grip, config.grip)
   App.planAt = App.clock
   App.pilot = Pilot.new(track, config.pilot)
@@ -278,7 +281,6 @@ local function buildTrack(points)
   App.lesson = Lesson.new(#track.corners, config.lesson)
   App.incidents = Incidents.new()
   Recall.cancel(App)
-  Voice.setRouteOnly(false)
   App.lessonLabel = nil
   App.liveCue, App.gauge = nil, nil
   App.map = Map.prepare(track)
@@ -315,6 +317,10 @@ local function init()
   App.teacher.best = App.teacherLap                 -- only a faster lap replaces a saved one
   App.grip = Grip.new(config.grip, App.reference:loadGrip(App.carId))
   App.history = App.reference:loadHistory(App.trackId, App.carId)
+  if App.trackId ~= 'unknown_track' and App.carId ~= 'unknown_car' then
+    App.progressPath = App.dataDir .. '/' .. U.safeName(App.trackId) .. '__' .. U.safeName(App.carId) .. '.progress.txt'
+  end
+  App.support = Support.load(App.progressPath and Sim.loadFile(App.progressPath), App.trackId, App.carId, App.n)
   App.drill = Drill.new(config.drill)
   App.repeatButton = Sim.button('__APP_PACECOACH_REPEAT')
   App.spotter = Spotter.new(config.spotter)
@@ -381,6 +387,7 @@ end
 function App.reportData()
   local lesson, corners = App.lesson, App.track and App.track.corners or {}
   local d = {
+    support = App.support,
     version = App.version, track = App.trackId, car = App.carId, date = Sim.dateText(Sim.now()),
     laps = App.lapNumber, valid = App.validLaps or 0, bestMs = App.best and App.best.timeMs,
     benchLabel = S.benchmark[App.benchLabel or App.coachLabel or ''], limitMs = App.limitLap and App.limitLap.timeMs,
@@ -483,8 +490,13 @@ local function finishLap(lap, s)
     lap.valid, lap.invalid = false, 'cut'
   end
   Recall.grade(App, lap)
+  App.support:finish(lap, App.segs)
+  if not App.playbackHelp and App.progressPath then
+    App.progressSaved = Sim.saveFile(App.progressPath, App.support:encode(App.trackId, App.carId, App.n))
+  end
   App.lapNumber = App.lapNumber + 1
   App.laps[#App.laps + 1] = {
+    help = lap.help, quality = lap.quality,
     number = App.lapNumber, timeMs = lap.timeMs, valid = lap.valid, reason = lap.invalid,
   }
   if #App.laps > 30 then table.remove(App.laps, 1) end
@@ -872,7 +884,6 @@ local function frame(dt)
 
   if App.restarted or App.jumped then
     Recall.cancel(App)
-    Voice.setRouteOnly(false)
     -- Being put back for another try at a corner is not a teleport to the
     -- pits: the lap no longer counts, but the corner is still judged.
     App.recorder:restart(App.jumped and (App.drillJump and 'drill' or 'jump') or nil)
@@ -880,7 +891,10 @@ local function frame(dt)
     if App.pilot then App.pilot:reset() end
     if App.live then App.live:reset() end
     App.liveCue, App.pendingCorner = nil, nil
-    if App.restarted then App.teacher:reset() end
+    if App.restarted then
+      App.teacher:reset()
+      App.support:select('auto')
+    end
     App.restarted, App.jumped, App.pendingLap, App.segIdx = false, false, nil, nil
   end
   if App.state == 'ready' and (App.settings.swapLR == true) ~= App.swapApplied then
@@ -902,7 +916,21 @@ local function frame(dt)
   if App.recall and App.settings.repeatCorner then Recall.cancel(App) end
   if App.recall and done then Recall.cross(App, done) end
   local memory = App.recall and App.recall.active
-  Voice.setRouteOnly(memory == true)
+  local support, lap = App.support, App.recorder.lap
+  if not lap.help then
+    support:startLap(lap, memory, App.settings.repeatCorner, App.playbackHelp)
+  elseif App.settings.repeatCorner or (lap.help == 'memory' and not memory and not App.playbackHelp) then
+    -- A repeat or a cancelled exercise can restore help partway through a lap.
+    -- Never score this as a full lap in either mode.
+    lap.mixed = true
+    support.mode = App.settings.repeatCorner and 'guided' or support.next
+  end
+  if Voice.mode ~= support.mode then
+    App.tip, App.liveCue = nil, nil
+    Voice.setMode(support.mode)
+  end
+  if inPits or s.ai or App.state == 'noline' then lap.mixed = true end
+  local reduced = support.mode ~= 'guided'
   if inPits and not App.wasInPits then App.stint:pit() end
   App.wasInPits = inPits
 
@@ -913,12 +941,15 @@ local function frame(dt)
     if count > 0 then
       local spot, calls = App.spotter:update(s, traffic, count, App.track.leftSign, dt)
       App.inTraffic = spot.traffic
-      if memory and spot.traffic then App.recall.traffic = true end
+      if spot.traffic then
+        lap.traffic = true
+        if memory then App.recall.traffic = true end
+      end
       if App.settings.spotter then App.spot = spot end
       for _, ev in ipairs(calls) do
         local def = S.spot[ev.id]
         if App.settings.voice and App.settings.spotter then
-          Voice.say(def.clip, App.settings.voiceVolume, ev.id ~= 'clear', 1, true)
+          Voice.say(def.clip, App.settings.voiceVolume, ev.id ~= 'clear', 1, 'spotter')
         end
       end
     end
@@ -1037,7 +1068,7 @@ local function frame(dt)
     local li = liveIn
     li.cell, li.pos, li.v, li.gas, li.brake = cell, s.pos, s.speedKmh, s.gas, s.brake
     li.x, li.z = s.x, s.z
-    li.busy = memory or busy or inPits or not driving or App.settings.liveCoach ~= true
+    li.busy = reduced or busy or inPits or not driving or App.settings.liveCoach ~= true
       or App.inTraffic
     li.pilotCue = App.card and App.card.cue or nil
     li.turnCue, li.lineCue = App.settings.turnCue, App.settings.lineCue
@@ -1175,7 +1206,6 @@ end
 
 local function step(dt)
   App.clock = App.clock + dt
-  Voice.update(dt)
   if App.state == 'init' then
     init()
     return
@@ -1184,6 +1214,8 @@ local function step(dt)
   if App.state == 'incompatible' then return end
   if App.state == 'sampling' then sample() end
   frame(dt)
+  -- Process the queue only after the crossing frame has applied its filter.
+  Voice.update(dt)
 end
 
 -- Entry points called from PaceCoach.lua ------------------------------------
@@ -1213,6 +1245,7 @@ function App.drawHud()
 end
 
 local function mapWindow()
+  if App.support and App.support.mode == 'solo' then return end
   local win = ui.windowSize()
   if App.map then
     local highlight = App.card and App.card.ready and App.card.corner.index or nil

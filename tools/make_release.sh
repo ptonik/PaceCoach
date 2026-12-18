@@ -10,7 +10,7 @@ mkdir -p "$OUT/PaceCoach"
 cp manifest.ini icon.png PaceCoach.lua PaceCoach-main.lua README.md LICENSE "$OUT/PaceCoach/"
 cp -R src sounds "$OUT/PaceCoach/"
 mkdir -p "$OUT/PaceCoach/docs"
-cp docs/replay-preview.png docs/learn-preview.png "$OUT/PaceCoach/docs/"
+cp docs/replay-preview.png docs/learn-preview.png docs/solo-preview.png "$OUT/PaceCoach/docs/"
 cp -R extras/PaceCheck "$OUT/PaceCheck"
 cp install/install.ps1 install/*.bat "$OUT/"
 printf '%s\r\n' \

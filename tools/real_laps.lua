@@ -18,7 +18,8 @@ local Reference = require('src/reference')
 
 local Real = {}
 
--- Returns { world =, store =, samples =, fake =, laps = { ms }, teacherMs = } or nil and a reason.
+-- laps, valid, help and quality share a one-based replay index. The last
+-- three are historical facts, never derived from reconstructed telemetry.
 function Real.load(sessionText, comboText)
   local session, why = Reference.decode(sessionText)
   if not session then return nil, 'session file: ' .. tostring(why) end
@@ -60,7 +61,7 @@ function Real.load(sessionText, comboText)
   -- Each lap as 60 samples a second, with how far it ran from the line.
   local samples, dt = {}, 1 / 60
   local out = { world = world, store = store, samples = samples, laps = {}, valid = {},
-    reference = teacher or best,
+    help = {}, quality = {}, reference = teacher or best,
     teacherMs = teacher and teacher.timeMs or nil,
     fake = { mirror = mirror, lengthM = (n > config.grid.minCells and n < config.grid.maxCells) and n * config.grid.cellM or nil } }
   local function at(arr, j, f)
@@ -69,7 +70,7 @@ function Real.load(sessionText, comboText)
   end
   for li, lap in ipairs(laps) do
     out.laps[li] = lap.timeMs
-    out.valid[li] = lap.valid
+    out.valid[li], out.help[li], out.quality[li] = lap.valid, lap.help, lap.quality
     local off = {}
     for i = 1, n do
       local a, b = points[i], points[(i % n) + 1]

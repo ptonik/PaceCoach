@@ -1,21 +1,73 @@
 # PaceCoach
 
-**Pick one corner. Get it right twice. Then try it from memory.**
+**Get faster. Keep the pace when the radio goes quiet.**
 
 PaceCoach is a co-driver for **Assetto Corsa on PC**. It calls the next turn,
 adapts the brake cue to your speed and picks one change to try on the next lap.
-In the pits, you can see which mistakes keep coming back and test what you
-learned. Start solo or put an AI driver in the same car and learn from their
-fastest clean lap.
+As your driving gets more consistent, the prompts fade away. In the pits,
+see what slipped, which corners held up and whether you're getting quicker
+on your own.
 
-[Install](#install) · [First drive](#first-run-checklist) · [Learn from a mistake](#learn-from-a-mistake) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
+[Install](#install) · [First drive](#first-run-checklist) · [Drive without cues](#drive-without-cues) · [Learn from a mistake](#learn-from-a-mistake) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
+
+![At the same approach to T2, guidance fades from a pedal instruction to a braking countdown, a route call and then just the spotter. The Progress panel compares Solo laps.](docs/solo-preview.png)
+
+*Four HUD captures at the same place in the scripted demo. The chart counts
+radio clips per lap. The Progress panel shows the result after 20 laps.*
+
+## Drive without cues
+
+Open **Panel → Progress**. Auto is on by default. It remembers your level for
+this car and track. You can also choose **Guided** or **Solo** for the session
+and return to **Auto** at any time.
+
+| Level | Help available while driving |
+| --- | --- |
+| Guided | Your usual coaching, reminders and visual aids |
+| Light | Directions and braking cues, including lift points |
+| Route | Turn directions and distance |
+| Solo | Only the spotter, if enabled |
+
+**How to earn less help.** Put together three clean laps on pace at the
+current level. On pace means within 1.2% of your recent pace or quicker.
+Two consecutive invalid laps or laps over 2.4% off pace bring one step of
+help back. A single mistake gives you another try. The game confirms lap
+validity just after the line. The panel shows the planned change, and
+PaceCoach applies it at the next crossing so it never switches mid-corner.
+
+The pace target uses the fastest three-lap median within your last nine
+clean, clear laps, or your latest clean time until there are three. Memory
+Laps are a separate route-assisted exercise. Traffic, pit visits, AI driving,
+corner repeats and mixed or incomplete attempts do not advance the count.
+
+**How to tell if it stuck.** Check three things in Progress.
+
+- **Pace.** Compare your last three clean Solo laps with the previous three.
+  Both numbers are medians. A change within 0.1% reads as steady. The last
+  three clean Guided laps give a separate baseline.
+- **Consistency.** Compare the spread between fastest and slowest in each
+  group. A smaller spread means you repeated the pace more closely.
+- **Clean finishes.** Invalid attempts stay in the clean rate for the last
+  ten eligible Solo attempts. Traffic and skipped laps stay out.
+
+**Review a turn.** The panel looks for the biggest slowdown of at least
+0.08 seconds in a comparable segment. If there is none, it can show a gain
+instead. Jump straight into Learn to examine it. Before you have six clean
+Solo laps, it can compare your latest three against three Guided laps.
+Missing or patched timestamps and segments that span the timing line are
+left out. Segment medians need not add up to the whole-lap median.
+
+The app keeps up to 60 lap summaries in the local `.progress.txt` file for
+the same car, track and sampling grid. Only PaceCoach assistance is tracked.
+Compare similar fuel, tyres, weather, setup and game assists. A faster time
+alone cannot tell you what caused it.
+
+## Try one corner
 
 ![PaceCoach demo, lap five. The driver turns into the first hairpin. The pit board asks for a repeat at the same marker.](docs/replay-preview.png)
 
 *The overhead view reconstructs a simulated lap. The HUD and pit board show
 the app's own output at turn-in and after the lap. Fonts can differ in game.*
-
-## Try one corner
 
 1. **Listen on the way in.** The first lap is for learning the route. An
    estimate gives you a line and braking points before you have a reference.
@@ -31,7 +83,7 @@ In the demo, the driver starts **1.47 s** behind through the first hairpin.
 That gap falls to **0.45 s** on lap five and **0.10 s** on lap six. Loop T1
 and switch laps to see where the pedals change.
 
-> **Early release · 0.11.0**
+> **Early release · 0.12.0**
 >
 > The numbers above come from a simulated driver programmed to follow the
 > coach. Human learning outcomes and in-game compatibility still need testing.
@@ -409,8 +461,9 @@ fight back are not covered, and no app replaces the hours.
 
 ## Coaching stages
 
-Panel → Coach shows which of three stages you are at. It comes from your pace
-level when there is one, otherwise from the training steps.
+These stages determine what you practise. The separate assistance levels
+in Progress control how much you hear. Panel → Coach shows your training
+stage based on your pace level or the steps you have completed.
 
 1. **Foundations** (Rookie, Novice): losses from running off, braking at the
    wrong place and missing the line are picked first, even when a slow apex
@@ -430,7 +483,7 @@ tools/make_replay.sh demo.html 20
 ```
 
 For your own session, leave **Keep the last laps of each session** enabled.
-The app saves the last six laps next to the report. Replace the sample
+The app saves up to 20 laps next to the report. Replace the sample
 paths below with your session and matching car/track files.
 
 ```sh
@@ -442,11 +495,16 @@ Use **[** and **]** to switch laps at the same spot. Compare the solid pedal
 traces with the dashed reference and check your exit speed. **Space** pauses
 playback. **Shift + Left/Right** steps a frame. Click a caption to hear it again.
 
-**Read the lap** uses two consecutive valid laps in the same coaching mode.
+**First Solo** jumps to the first quiet lap in a mixed session. The
+**Driving solo** strip lets you replay any lap by assistance level. Its
+statistics use only the laps in that file. Older recordings without mode
+labels can still play but cannot establish a Solo result.
+
+**Read the lap** uses two consecutive valid laps with the same reference type.
 The choices come from your own measured exit speeds. You can try it solo.
-The page skips incomplete, ambiguous or nearly identical examples. Real
-session files omit traffic, so use clear laps for this exercise. In the demo,
-the learner and its pedal inputs are scripted.
+The page skips incomplete, ambiguous or nearly identical examples. From 0.12.0
+onwards detected traffic is excluded. In the demo, the learner and its pedal
+inputs are scripted.
 
 The yellow car is yours. The white ghost follows the teacher from the
 matching file, or your fastest valid lap in the session if there is no
@@ -571,6 +629,11 @@ luajit tests/practice.lua       # feedback, goals, repeat cues and corner review
 luajit tests/learning.lua       # diagnoses, corrections and evidence
 luajit tests/incidents.lua      # recurring car signals and traffic
 luajit tests/study.lua          # Learn, memory lap, debrief and next session
+luajit tests/support.lua        # automatic progression and recovery
+luajit tests/adaptive.lua       # live modes, spotter, saved history and report
+luajit tests/solo_split.lua     # comparable corner segments
+luajit tests/independence_board.lua  # progress display and text fallback
+node tests/independence.cjs     # replay trends, radio transitions and seeking
 node tests/read_lap.cjs         # replay questions, ties and missing samples
 luajit tests/map_layout.lua     # map sizing, crowded corners and fallback APIs
 luajit tests/replay.lua         # matching teacher, solo and invalid sessions
@@ -581,7 +644,7 @@ luajit tools/make_update.lua "what is new"   # refresh update.txt before a commi
 ```
 
 `update.txt` is the list the in-app updater reads. The tests fail when it does
-not match the files, so it cannot be forgotten. Every threshold lives in
+not match the files, so it cannot be forgotten. The main tuning values live in
 `src/config.lua`. The coaching copy lives in `src/strings.lua` and the
 Learn modules in `src/learning.lua`, `src/incidents.lua` and `src/recall.lua`. Only
 `src/sim.lua` reads game state.

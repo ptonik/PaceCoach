@@ -352,6 +352,11 @@ local quickLaps, quickMs = driveAs(QUICK, { laps = 6 })
 local slowLaps = driveAs(SLOW, { laps = 3.3 })
 local COMBO = 'C:/Users/me/Documents/Assetto Corsa/PaceCoach/ks_synthetic-rect__test_car'
 local teacherStore = {}
+-- Fixtures testing the full set of prompts should inherit the teacher,
+-- not the earned assistance mode of a driver from another scenario.
+local function onlyLaps(store)
+  return { [COMBO .. '.txt'] = store[COMBO .. '.txt'] }
+end
 
 print('teacher sessions')
 test('an AI opponent in the same car becomes the teacher', function()
@@ -487,7 +492,7 @@ test('a lap file from a friend is used as the benchmark', function()
 end)
 
 test('a 3D drawing error switches the line off without breaking anything', function()
-  local app, state = session({ store = teacherStore, renderThrows = true })
+  local app, state = session({ store = onlyLaps(teacherStore), renderThrows = true })
   local markers = package.loaded['src/markers']
   run(app, state, driveAs(SLOW, { laps = 0.6 }))
   eq(app.lastError, nil)
@@ -499,7 +504,7 @@ test('a 3D drawing error switches the line off without breaking anything', funct
 end)
 
 test('no 3D drawing API at all is handled too', function()
-  local app, state = session({ store = teacherStore, remove = { 'render' } })
+  local app, state = session({ store = onlyLaps(teacherStore), remove = { 'render' } })
   local markers = package.loaded['src/markers']
   run(app, state, driveAs(SLOW, { laps = 0.6 }))
   noErrors(app, state)
@@ -567,7 +572,8 @@ test('a learner who does what the coach says gets faster, corner by corner', fun
   local panel
   local app, state, laps = Story.run({
     world = world, store = lessonStore, laps = 8, allWindows = true,
-    onFrame = function(_, st)
+    onFrame = function(a, st)
+      if st.frame == 1 then a.support:select('guided') end  -- test every technique cue
       panel = panel or package.loaded['src/panel']
       panel.tab = 'Coach'
       st.window.x, st.window.y = 460, 380
@@ -636,6 +642,9 @@ test('past the teacher: the learner keeps finding time against the limit lap', f
   local teacherMs, beatenAt, sawPush, lastLimit, limitFell = nil, nil, false, nil, 0
   local app, state, laps = Story.run({
     world = world, laps = 45,
+    onFrame = function(a, st)
+      if st.frame == 1 then a.support:select('guided') end  -- keep milestone announcements enabled
+    end,
     onLap = function(a, _, lapNumber, lapMs)
       teacherMs = teacherMs or (a.teacherLap and a.teacherLap.timeMs)
       if not beatenAt and a.coachLabel == 'limit' then beatenAt = lapNumber end
@@ -717,7 +726,7 @@ test('without any benchmark the coach explains how to get one', function()
 end)
 
 test('live coaching can be switched off, piece by piece', function()
-  local app, state = session({ store = lessonStore })
+  local app, state = session({ store = onlyLaps(lessonStore) })
   local quietAfter
   run(app, state, driveAs(SLOW, { laps = 2.2 }), function(i, s)
     if s.lapCount >= 1 and not quietAfter then
@@ -782,13 +791,13 @@ end)
 
 test('the session log keeps only the newest laps, and can be switched off', function()
   local files = Story.storeWithTeacher(world)
-  local app = Story.run({ world = world, store = files, laps = 8, windows = false })
+  local app = Story.run({ world = world, store = files, laps = config.lap.logKeep + 2, windows = false })
   local logged = Reference.decode(files[COMBO .. '.session.txt'])
   local names = {}
   for name in pairs(logged.laps) do names[#names + 1] = name end
   table.sort(names)
   eq(#names, config.lap.logKeep)
-  eq(names[#names], 'lap008')
+  eq(names[#names], string.format('lap%03d', config.lap.logKeep + 2))
   local quiet = {}
   local app2, state2 = session({ store = quiet })
   app2.settings.sessionLog = false

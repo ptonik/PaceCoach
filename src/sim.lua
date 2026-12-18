@@ -135,6 +135,7 @@ function Sim.readCar(out, dt)
   local has = Sim.has
 
   out.pos = car.splinePosition
+  out.ai = has['car.isAIControlled'] and car.isAIControlled == true or false
   out.speedKmh = car.speedKmh
   out.speedMs = out.speedKmh / 3.6
   out.gas, out.brake = car.gas, car.brake

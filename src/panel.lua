@@ -14,9 +14,11 @@ local config = require('src/config')
 local Practice = require('src/practice')
 local Study = require('src/study')
 local Recall = require('src/recall')
+local Independence = require('src/independence')
+local Support = require('src/support')
 
 local Panel = { tab = 'Coach' }
-local TABS = { 'Coach', 'Learn', 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
+local TABS = { 'Coach', 'Learn', 'Progress', 'Track', 'Teacher', 'Laps', 'Mistakes', 'Settings', 'Diagnostics' }
 Panel.TABS = TABS
 local C = G.colors
 
@@ -361,7 +363,7 @@ local function learnTab(app, W)
     line(r.name .. (r.active and '   /   MEMORY LAP' or '   /   STARTS AT THE LINE'), C.yellow)
     paragraph('Drive by feel for one lap. Direction calls and the spotter stay on if enabled. ' ..
       'Your usual cues return at the line. Look here afterwards to check your exit.', W - 24)
-    if ui.button('Cancel memory lap') then Recall.cancel(app) Voice.setRouteOnly(false) end
+    if ui.button('Cancel memory lap') then Recall.cancel(app) end
     return
   end
   if memoryResult(app, W) then return end
@@ -488,6 +490,7 @@ local function coachTab(app, W)
   end
   local brief = Practice.brief(app)
   board(app, W, brief)
+  Independence.summary(app, W)
   local previous = app.lapNumber == 0 and Study.previous(app)
   if previous then
     line('Last session   /   ' .. previous.name .. '   ' .. previous.title, C.yellow)
@@ -743,6 +746,38 @@ local function teacherTab(app, W)
   end
 end
 
+local function progressTab(app, W)
+  local s = app.support
+  if not s then line(S.status.loading) return end
+  Independence.draw(app, W)
+  if s.split and app.track and app.track.corners[s.split.k] then
+    paragraph(s.split.text, W - 24)
+    if (app.car.speedKmh or 0) <= 5 or s.mode ~= 'solo' then
+      if ui.button('Review T' .. s.split.k .. ' in Learn') then openLesson(app, s.split.k) end
+    end
+    gap()
+  end
+  line('COACHING   /   THIS SESSION', C.cyan)
+  for i, choice in ipairs({ 'auto', 'guided', 'solo' }) do
+    if i > 1 then ui.sameLine() end
+    local title = Support.names[choice] or 'Auto'
+    if ui.button(s.choice == choice and ('[ ' .. title .. ' ]') or title) then s:select(choice) end
+  end
+  gap()
+  if app.settings.repeatCorner then
+    paragraph('Corner repeat uses Guided. Stop repeating to resume normal laps.', W - 24)
+  elseif app.recall then
+    paragraph('Memory Lap takes priority. Your chosen mode resumes afterwards.', W - 24)
+  else
+    paragraph('Changes start at the timing line. Auto fades after three clean laps on pace and restores one step after two misses.', W - 24)
+  end
+  if app.progressSaved == false or not app.progressPath then
+    paragraph('Progress is available for this session only. Check data storage and the car and track IDs.', W - 24)
+  end
+  paragraph('Guided uses your usual settings. Light keeps directions and brake cues. Route keeps directions. Solo leaves only the spotter if enabled.', W - 24)
+  paragraph('Only Solo counts as driving without PaceCoach. Compare similar tyres, fuel and conditions. Other driving aids are outside this check.', W - 24)
+end
+
 local function lapsTab(app, W)
   if app.best then
     line('Best lap  ' .. U.formatLap(app.best.timeMs), C.green)
@@ -756,7 +791,9 @@ local function lapsTab(app, W)
   end
   for i = #app.laps, 1, -1 do
     local lap = app.laps[i]
-    local text = string.format('Lap %d   %s', lap.number, U.formatLap(lap.timeMs))
+    local text = string.format('Lap %d   %s   %s', lap.number, U.formatLap(lap.timeMs), Support.names[lap.help] or '')
+    if lap.quality == 'traffic' then text = text .. '   Traffic' end
+    if lap.quality == 'skip' then text = text .. '   Skipped' end
     if lap.valid then
       if app.best and lap.timeMs > app.best.timeMs then
         text = text .. '   ' .. U.formatDelta(lap.timeMs - app.best.timeMs)
@@ -955,7 +992,7 @@ function Panel.draw(app)
   local W = win.x
   if Sim.has['ui.button'] and Sim.has['ui.sameLine'] then
     for i, name in ipairs(TABS) do
-      if i > 1 and not (i == 5 and W < 640) then ui.sameLine() end
+      if i > 1 and not (i == 6 and W < 750) then ui.sameLine() end
       if ui.button((Panel.tab == name) and ('[ ' .. name .. ' ]') or name) then Panel.tab = name end
     end
     if Sim.has['ui.separator'] then ui.separator() end
@@ -964,7 +1001,15 @@ function Panel.draw(app)
   end
   local tab = Panel.tab
   if app.state == 'init' or app.state == 'incompatible' then tab = 'Diagnostics' end
-  if tab == 'Coach' then
+  if app.support and app.support.mode == 'solo' and (app.car.speedKmh or 0) > 5
+      and (tab == 'Coach' or tab == 'Learn' or tab == 'Teacher' or tab == 'Track') then
+    line('SOLO   /   Debrief when parked', C.green)
+    if ui.button('Coaching controls') then Panel.tab = 'Progress' end
+    return
+  end
+  if tab == 'Progress' then
+    progressTab(app, W)
+  elseif tab == 'Coach' then
     coachTab(app, W)
   elseif tab == 'Learn' then
     learnTab(app, W)

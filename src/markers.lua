@@ -249,8 +249,8 @@ end
 -- Called from the 3D render callback.
 function Markers.draw(app)
   if Markers.disabled then return end
-  if app.recall and app.recall.active then
-    Markers.cones, Markers.ghostShown, Markers.status = 0, false, 'hidden for the memory lap'
+  if app.support and app.support.mode ~= 'guided' then
+    Markers.cones, Markers.ghostShown, Markers.status = 0, false, 'hidden in ' .. app.support.mode .. ' mode'
     return
   end
   if not app.settings.line3d then

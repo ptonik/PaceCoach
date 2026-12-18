@@ -12,6 +12,8 @@
 --   [lap best]
 --   timeMs=83456
 --   source=player
+--   help=guided          (optional, recorded assistance level)
+--   quality=clean        (optional, eligibility for comparison)
 --   t=0,12,25,...        (one line per channel, values as scaled integers)
 
 local U = require('src/util')
@@ -55,12 +57,29 @@ function Reference.encode(data)
   return table.concat(out, '\n') .. '\n'
 end
 
+-- Legacy laps remain usable for timing and ghosts. Missing or unfamiliar
+-- assistance data must never turn them into evidence of unaided practice.
+local HELP = { guided = true, light = true, route = true, solo = true, memory = true, unknown = true }
+local QUALITY = { clean = true, invalid = true, traffic = true, skip = true }
+function Reference.lapFlags(lap)
+  local help = HELP[lap.help] and lap.help or 'unknown'
+  local quality = QUALITY[lap.quality] and lap.quality or 'skip'
+  local valid = lap.valid ~= false and quality ~= 'invalid'
+  if not valid and quality == 'clean' then quality = 'invalid' end
+  return help, quality, valid
+end
+
 -- One lap as text, without a trailing newline.
 function Reference.encodeLap(name, lap)
   local out = { '[lap ' .. name .. ']' }
   out[#out + 1] = 'timeMs=' .. string.format('%d', U.round(lap.timeMs or 0))
   out[#out + 1] = 'source=' .. tostring(lap.source or 'player')
-  if lap.valid == false then out[#out + 1] = 'valid=0' end
+  local help, quality, valid = Reference.lapFlags(lap)
+  if not valid then out[#out + 1] = 'valid=0' end
+  if lap.help or lap.quality then
+    out[#out + 1] = 'help=' .. help
+    out[#out + 1] = 'quality=' .. quality
+  end
   for _, ch in ipairs(ORDER) do
     local scale, src, vals = SCALE[ch], lap[ch], {}
     for i = 1, lap.n do vals[i] = string.format('%d', U.round((src[i] or 0) * scale)) end
@@ -99,7 +118,12 @@ function Reference.decode(text)
         elseif key == 'source' then
           lap.source = value
         elseif key == 'valid' then
-          lap.wasValid = value ~= '0'
+          lap.wasValid = lap.wasValid ~= false and value == '1'
+        elseif key == 'help' then
+          lap.help = lap.help and 'unknown' or value
+        elseif key == 'quality' then
+          if value == 'invalid' then lap.wasValid = false end
+          lap.quality = lap.quality and 'skip' or value
         elseif SCALE[key] then
           lap[key] = numbers(value, SCALE[key])
         end
@@ -129,6 +153,7 @@ function Reference.decode(text)
     end
     if ok then
       l.n, l.valid, l.complete = data.n, l.wasValid ~= false, true
+      l.help, l.quality, l.valid = Reference.lapFlags(l)
     else
       data.laps[name] = nil
     end

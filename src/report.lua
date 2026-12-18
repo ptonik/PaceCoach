@@ -9,6 +9,38 @@ local Report = {}
 
 local function delta(ms) return ms and (U.formatDelta(ms) .. ' s') or '--' end
 
+local function independence(add, s)
+  local t = s.stats
+  add()
+  add('Driving solo  /  same car and track, including recent sessions')
+  add('  At the next line   ' .. s.next:gsub('^%l', string.upper) .. '. ' .. s.reason)
+  if t.attempts > 0 then
+    add(string.format('  Clean Solo laps    %d of %d recent attempts', t.clean, t.attempts))
+  else
+    add('  No Solo attempts yet.')
+  end
+  if t.soloMs then
+    add(string.format('  Last 3 clean Solo  %s median, %.3f s spread', U.formatLap(t.soloMs), t.spreadMs / 1000))
+    local function compare(label, baseline)
+      local d = t.soloMs - baseline
+      local reading = math.abs(d) <= baseline * .001 and 'steady'
+        or string.format('%.3f s %s', math.abs(d)/1000, d < 0 and 'faster' or 'slower')
+      add('  ' .. label .. '  ' .. U.formatLap(baseline) .. ' median. Solo now ' .. reading .. '.')
+    end
+    if t.previousMs then
+      compare('Previous 3 Solo  ', t.previousMs)
+      add(string.format('  Previous spread    %.3f s', t.previousSpreadMs / 1000))
+    else
+      add(string.format('  %d more clean Solo laps needed for a trend.', 6 - t.soloN))
+    end
+    if t.guidedMs then compare('Last 3 Guided    ', t.guidedMs) end
+  else
+    add(string.format('  %d more clean Solo laps needed for a median.', 3 - t.soloN))
+  end
+  if s.split then add('  ' .. s.split.text) end
+  add('  Traffic and skipped laps excluded. Compare similar tyres, fuel and conditions.')
+end
+
 -- d = {
 --   version, track, car, date,
 --   laps, valid, bestMs, benchLabel, benchMs, limitMs, level = { name, ratio },
@@ -36,6 +68,7 @@ function Report.build(d)
   if d.level then add(string.format('Pace level: %s, %.1f%% of the limit lap', d.level.name, d.level.ratio * 100)) end
   if d.licence then add('Licence: ' .. d.licence) end
   if d.stint then add(d.stint) end
+  if d.support then independence(add, d.support) end
 
   if d.focus then
     add()
