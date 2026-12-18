@@ -1361,7 +1361,7 @@ end
 -- empty (and, for the HUD, invisible) window.
 local function showError(where)
   pcall(function()
-    ui.text('PaceCoach could not draw the ' .. where .. '.')
+    ui.text('No Notes could not draw the ' .. where .. '.')
     local message = tostring(App.lastError or 'unknown error')
     while #message > 0 do
       ui.text(message:sub(1, 90))

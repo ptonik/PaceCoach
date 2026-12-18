@@ -1,12 +1,13 @@
-# PaceCoach
+# No Notes
 
-**Get faster. Keep the pace when the radio goes quiet.**
+![No Notes · A good coach knows when to shut up.](docs/no-notes.jpg)
 
-PaceCoach is a co-driver for **Assetto Corsa on PC**. It calls the next turn,
-adapts the brake cue to your speed and picks one change to try on the next lap.
-As your driving gets more consistent, the prompts fade away. In the pits,
-see what slipped, which corners held up and whether you're getting quicker
-on your own.
+**A driving coach for Assetto Corsa on PC.** Learn a corner with the radio on.
+See if you can keep the pace when it goes quiet.
+
+In **Auto**, the coach gives you less help at each turn as you get consistent.
+In the pits, call the mistake before you see the telemetry. In **Solo**, run
+three clean laps without cues. Compare the times with your last unaided stint.
 
 [Install](#install) · [First drive](#first-run-checklist) · [Drive without cues](#drive-without-cues) · [Learn from a mistake](#learn-from-a-mistake) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
 
@@ -15,7 +16,7 @@ on your own.
 *Lap four. Which turn cost you the most time? Pick a turn, then call what
 you felt. The replay reveals both answers together.*
 
-## Instinct · 0.14
+## Inside No Notes
 
 - **Coach** asks for two predictions before the pit debrief when the traces
   are clear. A correct guess earns credit for the turn and the measured
@@ -139,7 +140,7 @@ Missing or patched timestamps and segments that span the timing line are
 left out. Segment medians need not add up to the whole-lap median.
 
 The app keeps up to 60 lap summaries in the local `.progress.txt` file for
-the same car, track and sampling grid. Only PaceCoach assistance is tracked.
+the same car, track and sampling grid. Only assistance from No Notes is tracked.
 Compare similar fuel, tyres, weather, setup and game assists. A faster time
 alone cannot tell you what caused it.
 
@@ -147,7 +148,7 @@ alone cannot tell you what caused it.
 
 1. **Listen on the way in.** The first lap is for learning the route. An
    estimate gives you a line and braking points before you have a reference.
-2. **Check the exit.** Open **PaceCoach Panel → Coach** in the pits. Pick up
+2. **Check the exit.** Open **No Notes Panel → Coach** in the pits. Pick up
    the next exercise, see the two timing splits and compare the last pass
    with the reference. If you gained at turn-in and lost it on the straight,
    the corner still needs work.
@@ -161,7 +162,7 @@ In the 30-lap demo, the first hairpin costs 1.47 seconds. The recording
 starts after braking begins. Even when the time improves, the coach
 cannot verify where braking started. Look for an explanation at T2 instead.
 
-> **Preview build · 0.14.0**
+> **Preview build · 0.15.0**
 >
 > The synthetic driver sees a fully rendered focus instruction or a spoken
 > cue that actually starts. Muted Guided and Solo receive the same input.
@@ -209,7 +210,7 @@ recurring issue or a correction on the same car, circuit and turn.
    Select **Try a memory lap**. The app remembers your best lap and its
    exit speed at that moment.
 2. On the next crossing of the timing line, drive one lap by feel.
-   PaceCoach hides its driving line, cones, ghost and technique prompts.
+   No Notes hides its driving line, cones, ghost and technique prompts.
    Route calls and the spotter stay available if enabled. Your usual
    settings return automatically at the next crossing.
 3. When parked, go back to **Learn**. Did that exit feel slower, close or
@@ -227,42 +228,42 @@ You can cancel from **Learn** at any time.
 
 ## Install
 
-### The easy way
+### Quick install
 
-1. Download this repository (green **Code** button, **Download ZIP**) and
-   unpack it anywhere.
-2. Close the game. Open the `install` folder and double-click
-   **Install PaceCoach.bat**.
+1. Close Assetto Corsa. Unpack the preview archive, then double-click
+   **Install No Notes.bat**. If you downloaded the source from GitHub, the
+   installer is inside the `install` folder.
+2. Start a session. Open **No Notes** and **No Notes Panel** from the app
+   bar at the right edge of the screen. **No Notes Map** is optional.
+3. Keep the main window open while driving so the app can record your laps.
 
-The installer finds your Assetto Corsa folder through Steam (or asks for it),
-moves any older PaceCoach folders out of the way, and copies the app in under
-the one name the game accepts. It also adds **PaceCheck**, a tiny app that
-reports what is wrong if PaceCoach will not start. `install/install.ps1` is
-short and says exactly what it does. It is new and has not been proven on
-other people's PCs yet; if it stops with a message, install by hand.
+**Upgrading from PaceCoach?** Your existing settings and lap files stay where
+they are. The app still uses the `PaceCoach` folder and Lua entry point.
+Leave those names in place. The installer finds Assetto Corsa through Steam
+or asks for the path. It moves the previous app folder aside and includes
+**PaceCheck**, a small diagnostic app for startup problems.
 
-**Update PaceCoach from GitHub.bat** in the same folder does the same with the
-newest version from this page, without you downloading anything first.
+The release archive includes **Update No Notes from GitHub.bat**. It follows
+the repository's main branch. To try the preview before it merges, run the
+installer from the preview archive instead.
 
 ### By hand
 
 1. Copy the whole folder into `assettocorsa\apps\lua\` and name it
    `PaceCoach`, so that you end up with
    `assettocorsa\apps\lua\PaceCoach\manifest.ini`.
-   The folder name matters: CSP runs the Lua file named after the folder.
+   CSP runs the Lua file named after the folder.
    `PaceCoach` works, and so does `PaceCoach-main` (what GitHub's ZIP unpacks
    to). Any other name will not start, and neither will a folder nested
    inside another folder. Delete older copies first.
 2. Start any session. Move the mouse to the right edge of the screen to open
-   the app bar and click **PaceCoach**. Open **PaceCoach Panel** too, and
-   **PaceCoach Map** if you want the map on screen while driving.
+   the app bar and click **No Notes**. Open **No Notes Panel** too, and
+   **No Notes Map** if you want the map on screen while driving.
 3. Drag the windows where you want them. The HUD scales with its width.
-
-Keep the main PaceCoach window open while you drive: recording runs with it.
 
 **Make it big enough to read.** Everything in the HUD scales with the width
 of its window, and the default is small on a large or ultrawide screen. Drag
-the corner of the PaceCoach window until you can read the card at a glance
+the corner of the No Notes window until you can read the card at a glance
 without looking away from the road.
 
 ### What you get, and when
@@ -292,7 +293,7 @@ you start the game. A note on the HUD tells you when that happened.
   install without asking), the current state, and **Check for updates** /
   **Update now** buttons.
 - If your CSP build cannot download files, the panel says so; use
-  **Update PaceCoach from GitHub.bat** instead.
+  **Update No Notes from GitHub.bat** instead.
 
 ## Getting a teacher
 
@@ -320,7 +321,7 @@ estimate until there is a teacher.
 
 ### A lap from a faster friend
 
-If a friend uses PaceCoach with the same car and track, they can send you
+If a friend uses No Notes with the same car and track, they can send you
 their lap file from `Documents\Assetto Corsa\PaceCoach\`. Put it in the same
 folder on your PC and change the ending of its name from `.txt` to
 `.teacher.txt`. The faster of that lap and the AI lap is used.
@@ -377,10 +378,10 @@ Diagnostics**, and the last lines of
 | The coach talks too much | Panel → More → Settings: switch off "turn in", the line advice, praise, or all live coaching. The beginner HUD already limits it to two cues per corner. |
 | No teacher appears | The AI cars must be the same model as yours, and one of them has to finish a clean lap without visiting the pits. Panel → More → Teacher shows how many cars are being watched. |
 | Corner repeat does nothing | It needs a focus corner (drive a lap or two with a benchmark) and an offline practice session with no other cars. It starts the next time you approach that corner at speed. |
-| The HUD is too small to read | Drag the corner of the PaceCoach window. Everything scales with its width. |
+| The HUD is too small to read | Drag the corner of the No Notes window. Everything scales with its width. |
 | "Estimated line and brake points" will not go away | The coach is waiting for one complete lap. It does not have to be clean. |
 | No line on the track | Panel → More → Teacher shows the line's status. If it reports an error, send it to me; the rest of the app is unaffected. Meanwhile the game's own "Ideal line" assist is a good substitute. |
-| "Update failed" in Settings | Nothing was changed. Try "Check for updates" again later, or run **Update PaceCoach from GitHub.bat**. |
+| "Update failed" in Settings | Nothing was changed. Try "Check for updates" again later, or run **Update No Notes from GitHub.bat**. |
 
 ## Reading the HUD
 
@@ -554,7 +555,7 @@ stage based on your pace level or the steps you have completed.
 ## Replaying a session
 
 **From the release ZIP**, open **Review latest session.bat** or drop a
-`.session.txt` file onto **Review PaceCoach.html**. Add the matching
+`.session.txt` file onto **Review No Notes.html**. Add the matching
 `.txt` for the teacher ghost. This runs locally. The launcher caches one
 review in `%LOCALAPPDATA%\PaceCoach\Latest review.html`. The offline reader
 reconstructs the lap from recorded data. It has no original radio or HUD.

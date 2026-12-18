@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>PaceCoach · Driver study</title>
+<title>No Notes · Driver study</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#101317;--panel:#171d23;--line:#364048;--soft:#aebdc9;--yellow:#ffda4b;--green:#61e8b3}
@@ -11,7 +11,7 @@ body{margin:0 auto;padding:32px 22px 54px;max-width:1070px;background:var(--bg);
 header,.row,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header,.row{justify-content:space-between}
 header{padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:26px}
-b.brand{font-size:23px;font-style:italic;letter-spacing:-.7px}
+b.brand{white-space:nowrap;font-size:23px;font-style:italic;letter-spacing:-.7px}
 .brand i{color:var(--yellow);letter-spacing:1px}
 h1,h2,p{margin:0}h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.045em;line-height:1.08;margin-bottom:12px}
 h2{font-size:21px;letter-spacing:-.02em}
@@ -45,7 +45,7 @@ em{color:var(--yellow);font-style:normal}
 @media(max-width:600px){body{padding:18px 12px}section,details{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <body>
-<header><b class="brand"><i>///</i> PaceCoach</b><span>Driver study &nbsp; / &nbsp; Local only</span></header>
+<header><b class="brand"><i>///</i> No Notes</b><span>Driver study &nbsp; / &nbsp; Local only</span></header>
 <h1>What stays when the coach goes quiet?</h1>
 <p>Which practice sticks? Draw groups of three similar drivers and test each on the same schedule. Use driver codes only. Everything stays in this tab until exported.</p>
 <details open id="guide">
@@ -360,10 +360,10 @@ function download(name,content){
   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));
   a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-$('save').onclick=()=>{if(edit){notice('Save the current block first.');return;}download('PaceCoach-study.csv',csv(rows));dirty=false;notice('Check that the CSV downloaded before closing.');};
+$('save').onclick=()=>{if(edit){notice('Save the current block first.');return;}download('NoNotes-study.csv',csv(rows));dirty=false;notice('Check that the CSV downloaded before closing.');};
 $('paired').onclick=()=>{
   if(edit){$('out').textContent='Save the current block first.';return;}
-  download('PaceCoach-comparisons.csv',comparisonCSV(rows));
+  download('NoNotes-comparisons.csv',comparisonCSV(rows));
 };
 window.addEventListener('beforeunload',event=>{if(dirty||edit){event.preventDefault();event.returnValue='';}});
 </script>

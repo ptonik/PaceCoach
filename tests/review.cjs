@@ -1,4 +1,4 @@
-// node tests/review.cjs [path/to/Review PaceCoach.html]
+// node tests/review.cjs [path/to/Review No Notes.html]
 // A regular Lua recorder produces the input. All review steps run in JS.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -39,6 +39,9 @@ const {env, elements} = launch([session, combo]);
 const {readSession} = env;
 const loaded = () => JSON.parse(elements.viewer.srcdoc.match(/const R = (.*);/)[1]);
 const R = loaded();
+assert.match(shell, /<title>No Notes · Review a session<\/title>/);
+assert.match(elements.viewer.srcdoc, /<title>No Notes · Session replay<\/title>/);
+assert.match(session, /^PACECOACH 1\n/);  // Native files stay readable across the rename.
 assert.equal(R.version, version);
 assert.equal(R.telemetryOnly, true);
 assert.equal(R.laps.length, 4);

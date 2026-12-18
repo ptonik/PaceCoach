@@ -1,6 +1,6 @@
 # Corner names
 
-In **More → Track**, type a name, part of it, or a PaceCoach turn number.
+In **More → Track**, type a name, part of it, or a No Notes turn number.
 Select a named turn to open its review. Polish and German names work with
 or without diacritics. Ask accepts a name in a question such as
 “Why was I slower at Brünnchen?” A section may cover several turns. Use
@@ -13,7 +13,7 @@ Named turns also appear in Learn, School and saved session reviews.
 
 ## Which version of the circuit?
 
-1. At each detected apex PaceCoach asks CSP for the active layout's
+1. At each detected apex No Notes asks CSP for the active layout's
    `ac.getTrackSectorName(progress)`. A name can cover more than one apex.
 2. If available, the active layout's `data/sections.ini` supplies section
    ranges using IN, OUT and TEXT. A number by itself is insufficient.

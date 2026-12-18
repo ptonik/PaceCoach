@@ -1,9 +1,9 @@
-# Installs or updates PaceCoach (and the small PaceCheck diagnostic app) in
-# Assetto Corsa. Start it by double-clicking "Install PaceCoach.bat".
+# Installs or updates No Notes (and the small PaceCheck diagnostic app) in
+# Assetto Corsa. Start it by double-clicking "Install No Notes.bat".
 #
 # What it does:
 #   1. Finds your Assetto Corsa folder through Steam, or asks you for it.
-#   2. Takes PaceCoach from the folder next to this script, or, when there is
+#   2. Takes No Notes from the PaceCoach folder next to this script, or, when there is
 #      none (or with -Latest), downloads the newest version from GitHub.
 #   3. Moves any PaceCoach folders already in apps\lua out of the way (into
 #      apps\PaceCoach-old-<date>, nothing is deleted) and copies the new one
@@ -75,7 +75,7 @@ function Test-AppFolder {
 $temp = $null
 try {
   Say
-  Say 'PaceCoach installer' 'Cyan'
+  Say 'No Notes installer' 'Cyan'
   Say
 
   if (Get-Process -Name 'acs' -ErrorAction SilentlyContinue) {
@@ -94,7 +94,7 @@ try {
   }
   Say "Assetto Corsa:  $ac"
   if (-not (Test-Path -LiteralPath (Join-Path $ac 'extension'))) {
-    Say 'Note: Custom Shaders Patch does not seem to be installed. PaceCoach needs it (install it from Content Manager).' 'Yellow'
+    Say 'Note: Custom Shaders Patch does not seem to be installed. No Notes needs it (install it from Content Manager).' 'Yellow'
   }
   $lua = Join-Path $ac 'apps\lua'
   if (-not (Test-Path -LiteralPath $lua)) { New-Item -ItemType Directory -Path $lua | Out-Null }
@@ -107,7 +107,7 @@ try {
     }
   }
   if (-not $source) {
-    Say 'Downloading the newest PaceCoach from GitHub...'
+    Say 'Downloading the current release from GitHub main...'
     $temp = Join-Path $env:TEMP ('PaceCoach-install-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $temp | Out-Null
     $zip = Join-Path $temp 'PaceCoach.zip'
@@ -115,12 +115,16 @@ try {
     Invoke-WebRequest -Uri $repoZip -OutFile $zip -UseBasicParsing
     Expand-Archive -LiteralPath $zip -DestinationPath $temp
     $source = Join-Path $temp 'PaceCoach-main'
-    if (-not (Test-AppFolder $source)) { throw 'The download did not contain PaceCoach.' }
+    if (-not (Test-AppFolder $source)) { throw 'The downloaded app files are missing.' }
   }
   $version = 'unknown'
   $match = Select-String -LiteralPath (Join-Path $source 'manifest.ini') -Pattern '^VERSION\s*=\s*(\S+)' | Select-Object -First 1
   if ($match) { $version = $match.Matches[0].Groups[1].Value }
-  Say "Installing:     PaceCoach $version"
+  $displayName = 'No Notes'
+  $title = Select-String -LiteralPath (Join-Path $source 'manifest.ini') -Pattern '^NAME\s*=\s*(.+)$' | Select-Object -First 1
+  if ($title) { $displayName = $title.Matches[0].Groups[1].Value.Trim() }
+  Say "Installing:     $displayName $version"
+  Say 'No Notes keeps the PaceCoach folder for your settings and saved laps.'
 
   $checkSource = $null
   foreach ($dir in @((Join-Path $PSScriptRoot 'PaceCheck'), (Join-Path $source 'extras\PaceCheck'))) {
@@ -152,8 +156,8 @@ try {
   if ($checkSource) { Copy-Item -LiteralPath $checkSource -Destination (Join-Path $lua 'PaceCheck') -Recurse }
 
   Say
-  Say "Done. PaceCoach $version is in $target" 'Green'
-  Say 'Start a session, move the mouse to the right edge of the screen and click PaceCoach.'
+  Say "Done. $displayName $version is in $target" 'Green'
+  Say "Start a session, move the mouse to the right edge of the screen and click $displayName."
   Say 'If its window stays empty, open PaceCheck from the same bar and send a screenshot of it.'
   if ($old.Count -gt 0) { Say 'The folder with the old copies can be deleted whenever you like.' }
 } catch {

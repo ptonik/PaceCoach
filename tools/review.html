@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PaceCoach · Review a session</title>
+<title>No Notes · Review a session</title>
 <style>
 :root { color-scheme:dark; font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   color:#f5f6f7; background:#0c0e10; --line:#303438; --muted:#a4acb5; --yellow:#ffda54 }
@@ -41,7 +41,7 @@ iframe { flex:1; width:100%; min-height:0; border:0 }
 <main id="start">
   <h1><svg width="37" height="24" viewBox="0 0 37 24" fill="currentColor" aria-hidden="true">
     <path d="M8 2h7L7 22H0zm11 0h7l-8 20h-7zm11 0h7l-8 20h-7z"/>
-  </svg>PaceCoach</h1>
+  </svg>No Notes</h1>
   <h2>Where did the time go?</h2>
   <p>Replay your laps, compare pedal traces and see how your pace holds up with less help.</p>
   <div class="drop">
@@ -51,14 +51,14 @@ iframe { flex:1; width:100%; min-height:0; border:0 }
     <p>Include the matching <code>.txt</code> for a teacher ghost.</p>
     <p role="alert" id="message" hidden></p>
   </div>
-  <small>Look in <code>Documents\Assetto Corsa\PaceCoach</code>. Finish a lap with session logging on to create a recording. Your laps stay on this device.</small>
+  <small>Find new and older sessions in <code>Documents\Assetto Corsa\PaceCoach</code>. Finish a lap with session logging on to create a recording. Your laps stay on this device.</small>
   <noscript>Enable JavaScript to read your session locally.</noscript>
 </main>
 <aside id="bar" hidden>
   <span id="session"></span><span id="warning" role="status"></span>
   <button type="button" id="another">Open another session</button>
 </aside>
-<iframe hidden title="PaceCoach session replay" id="viewer" sandbox="allow-scripts allow-downloads"></iframe>
+<iframe hidden title="No Notes session replay" id="viewer" sandbox="allow-scripts allow-downloads"></iframe>
 <script>
 /*READER*/
 const player = /*PLAYER*/'';
@@ -110,7 +110,7 @@ document.addEventListener('drop', e => {
   if (!el('start').hidden) openFiles([...e.dataTransfer.files]);
 });
 try {
-  if (!player) throw new Error('Use Review latest session.bat or open Review PaceCoach.html from the extracted release.');
+  if (!player) throw new Error('Use Review latest session.bat or open Review No Notes.html from the extracted release.');
   if (preload) show(utf8(preload[0]), preload[1] ? utf8(preload[1]) : null);
 } catch (error) { problem(error); }
 </script>

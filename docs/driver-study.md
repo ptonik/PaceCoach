@@ -6,7 +6,7 @@ A local feasibility pilot for adult sim racers. Open [driver-study.html](../tool
 
 ## Freeze the plan before anyone drives
 
-- Pick one car and two similarly demanding circuits A and B unfamiliar to the group. Choose short configurations where even a slower driver can complete at least five attempts in 20 minutes. Freeze the game, CSP and PaceCoach builds, session preset and start procedure. Confirm the three modes and the assistance labels in **More → Laps** on a test account.
+- Pick one car and two similarly demanding circuits A and B unfamiliar to the group. Choose short configurations where even a slower driver can complete at least five attempts in 20 minutes. Freeze the game, CSP and No Notes builds, session preset and start procedure. Confirm the three modes and the assistance labels in **More → Laps** on a test account.
 - Run in offline practice with no opponents. Turn off the game's own ideal line, ghost, lap delta, other coaching and playback. Use the same rig and calibrated controls within each trio. Lock setup, assists, input filters, tyres, fuel, weather, track temperature and grip. Use a repeatable tyre state and disable fuel consumption and wear. Reset the preset for every block. Save all settings and teacher references separately.
 - Choose **21, 24, 27 or 30** consenting adults for complete trios. Explain random assignment, follow-up, voluntary withdrawal and local data handling. Permit breaks and stopping at any time. Use only a simulator. No public-road exercises.
 - Sort drivers by prior sim experience and, if available, pace on a neutral circuit. Match adjacent drivers in threes, starting with codes D01, D02 and D03. Freeze this order before generating the schedule. Keep names and contact details outside the tool.
@@ -14,7 +14,7 @@ A local feasibility pilot for adult sim racers. Open [driver-study.html](../tool
 
 ## Run the schedule
 
-Use isolated PaceCoach data per driver and give everyone the same orientation on a third circuit. Reset the **practice** profile so baseline laps cannot earn help reductions. Load the same reference for each home circuit. Only change the assigned assistance choice. Keep the available in-car coaching settings identical. During practice, Auto may fade according to the software. Guided stays on at every corner. Solo stays quiet. No panel reviews, manual cue requests, corner repeats, extra refreshers, remembered hints or outside advice.
+Use isolated No Notes data per driver and give everyone the same orientation on a third circuit. Reset the **practice** profile so baseline laps cannot earn help reductions. Load the same reference for each home circuit. Only change the assigned assistance choice. Keep the available in-car coaching settings identical. During practice, Auto may fade according to the software. Guided stays on at every corner. Solo stays quiet. No panel reviews, manual cue requests, corner repeats, extra refreshers, remembered hints or outside advice.
 
 For **all five Solo checks**, set Solo before movement, verify silence and hide hints, racing line, ghost, delta, debriefs and reminders. Use one identical unscored Solo out-lap. Record the first five timed attempts in order, including mistakes. Keep the panel out of the driver's view through the last follow-up. If the in-app cold check ends early or restores cues, it would spoil this protocol. Use manual Solo for all five attempts.
 

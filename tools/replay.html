@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PaceCoach · Session replay</title>
+<title>No Notes · Session replay</title>
 <style>
 :root {
   color-scheme: dark;
@@ -20,7 +20,7 @@ main { max-width: 1232px; margin: auto; padding: 0 max(18px, env(safe-area-inset
 header, .row, .controls, .turns, .summary, .legend, .split { display: flex; align-items: center; gap: 12px }
 header, .split { justify-content: space-between }
 header { min-height: 80px; flex-wrap: wrap; padding: 16px 0 }
-h1 { display: flex; align-items: center; gap: 9px; font: italic 950 25px/1 var(--body); letter-spacing: -.05em }
+h1 { white-space: nowrap; display: flex; align-items: center; gap: 9px; font: italic 950 25px/1 var(--body); letter-spacing: -.05em }
 h1 svg, .accent { color: var(--yellow) }
 .mode { border-left: 1px solid var(--line); padding-left: 14px }
 .label, .mode, dt, th, .legend, #turn, #delta { font: 600 11px/1.3 var(--mono); letter-spacing: .075em; text-transform: uppercase; color: var(--muted) }
@@ -393,7 +393,7 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
         <svg width="37" height="24" viewBox="0 0 37 24" fill="currentColor" aria-hidden="true">
           <path d="M8 2h7L7 22H0zm11 0h7l-8 20h-7zm11 0h7l-8 20h-7z"/>
         </svg>
-        PaceCoach
+        No Notes
       </h1>
       <div class="mode" id="mode">Replay</div>
     </div>
@@ -559,7 +559,7 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
           <span class="label" id="recordedMode" hidden></span>
           <span class="label" id="version"></span>
         </div>
-        <canvas id="hud" role="img" aria-label="PaceCoach in-game overlay"></canvas>
+        <canvas id="hud" role="img" aria-label="No Notes in-game overlay"></canvas>
         <div id="compare" aria-label="Approximate speed at each point in the turn">
           <span class="label" id="compareTurn"></span>
           <span class="label">Entry</span><span class="label">Apex</span><span class="label">Exit</span>
@@ -658,7 +658,7 @@ kbd { font: 12px var(--mono); color: var(--ink); padding: 2px 6px; border: 1px s
     <summary>How to read this replay</summary>
     <p id="source"></p>
     <p id="guide"></p>
-    <p>Entry, apex and exit show the nearest recorded speeds at the three points PaceCoach identified on that turn. Compare the exit after a change. A higher entry speed can still leave you slower on the straight.</p>
+    <p>Entry, apex and exit show the nearest recorded speeds at the three points No Notes identified on that turn. Compare the exit after a change. A higher entry speed can still leave you slower on the straight.</p>
     <p id="limit"></p>
     <p>Use the lap selector to compare the same point on another lap. Drag across the pedal traces to scrub, tap a turn to cue the approach, or loop it to study the exit. Select the radio caption to hear that call again at normal speed.</p>
   </details>
@@ -910,7 +910,7 @@ function paintSessionCard(ctx, data, summary, pair, copy) {
   for (let x = 925; x < 1536; x += 32) line(x, 143, x, 591, '#ffffff0b');
   for (let y = 159; y < 591; y += 32) line(909, y, 1536, y, '#ffffff0b');
   for (let i = 0; i < 3; i++) line(69 + i * 17, 91, 82 + i * 17, 55, yellow, 11);
-  type('PaceCoach', 137, 90, 45, white, 310, sans, 'italic 900');
+  type('No Notes', 137, 90, 45, white, 310, sans, 'italic 900');
   ctx.textAlign = 'right';
   caption((data.mode === 'real' ? 'RECORDED SESSION' : 'SCRIPTED DEMO') + '    /    ' +
     data.laps.length + (data.laps.length === 1 ? ' LAP' : ' LAPS') + '    /    ' + (data.lengthM / 1000).toFixed(2) + ' KM', 1536, 82, yellow);
@@ -1382,7 +1382,7 @@ function paintHighlight(ctx, data, frame, lap, turn, progress, change) {
   }
   const yellow='#ffda54',mono='bold 21px monospace';
   type('///',42,82,'italic bold 35px sans-serif',yellow);
-  type('PaceCoach',90,82,'italic bold 34px sans-serif');
+  type('No Notes',90,82,'italic bold 34px sans-serif');
   type((data.mode==='real'?'REPLAY':'SCRIPTED')+'   /   L'+lap.n,676,80,mono,'#fff','right');
   type((turn.tag||turn.name)+'   /   '+turn.sev.toUpperCase()+' '+turn.dir.toUpperCase(),42,160,mono,yellow);
   if(change && Math.abs(change.ms) >= 50 && frame[POS] >= change.end) {
@@ -1834,7 +1834,7 @@ function paintHighlight(ctx, data, frame, lap, turn, progress, change) {
         card.toBlob(blob => {
           if (!blob) { fail(); return; }
           const link = document.createElement('a');
-          link.download = R.mode === 'real' ? 'PaceCoach-Session.png' : 'PaceCoach-Scripted-Demo.png';
+          link.download = R.mode === 'real' ? 'NoNotes-Session.png' : 'NoNotes-Scripted-Demo.png';
           link.href = URL.createObjectURL(blob);
           link.click();
           setTimeout(() => URL.revokeObjectURL(link.href), 5000);
@@ -2575,7 +2575,7 @@ function paintHighlight(ctx, data, frame, lap, turn, progress, change) {
           link=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));
           const save=$('filmSave');
           save.href=link;
-          save.download='PaceCoach-'+(R.mode==='real'?'':'Demo-')+'L'+lap.n+'-'+(turn.tag||turn.name)+'.webm';
+          save.download='NoNotes-'+(R.mode==='real'?'':'Demo-')+'L'+lap.n+'-'+(turn.tag||turn.name)+'.webm';
           save.hidden=false;status('Silent vertical film   ·   720 × 1280   ·   '+turn.name+' on lap '+lap.n);
         };
         function record(now){
@@ -2609,8 +2609,8 @@ function paintHighlight(ctx, data, frame, lap, turn, progress, change) {
   $('source').textContent = R.telemetryOnly
     ? 'Reconstructed from the session file on this device. The track and speeds use recorded telemetry. The file contains no recorded HUD or radio.'
     : R.mode === 'real'
-    ? 'PaceCoach ran again on your saved laps. The HUD and calls can differ from what you heard in the car. The files omit lock-ups, slides and track limits. Recorded invalid laps are excluded from the timing comparison.'
-    : 'A scripted driver generated these laps. The HUD and calls come from PaceCoach. The changes describe this simulation and do not establish how much a person would improve.';
+    ? 'No Notes ran again on your saved laps. The HUD and calls can differ from what you heard in the car. The files omit lock-ups, slides and track limits. Recorded invalid laps are excluded from the timing comparison.'
+    : 'A scripted driver generated these laps. The HUD and calls come from No Notes. The changes describe this simulation and do not establish how much a person would improve.';
   $('guide').textContent = 'The overhead view reconstructs the track. Chase cam follows recorded positions on a flat course. Scenery, vehicle shape and kerbs are illustrative. Where supported, Save 15s clip makes a silent vertical WebM around this turn. ' + (R.refName
     ? 'Yellow is the driver. White is the ghost. The reference line turns red under braking and mint at high throttle. The dashed pedal traces and time gap always compare against the ' + R.refName.toLowerCase() + ' at the same point on track, even when the HUD changes its target.'
     : 'No valid reference was available, so this replay shows only the driver’s own data.');

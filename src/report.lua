@@ -52,7 +52,7 @@ end
 function Report.build(d)
   local out = {}
   local function add(text) out[#out + 1] = text or '' end
-  add('PaceCoach session report')
+  add('No Notes session report')
   add(string.format('version %s   %s', tostring(d.version), tostring(d.date or '')))
   add(string.format('track %s   car %s', tostring(d.track), tostring(d.car)))
   add()

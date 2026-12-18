@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 try {
   $utf8 = New-Object System.Text.UTF8Encoding($false)
-  $packed = Join-Path $PSScriptRoot 'Review PaceCoach.html'
+  $packed = Join-Path $PSScriptRoot 'Review No Notes.html'
   if (Test-Path -LiteralPath $packed -PathType Leaf) {
     $html = [IO.File]::ReadAllText($packed, $utf8)
   } else {
@@ -11,7 +11,7 @@ try {
     $root = Split-Path -Parent $PSScriptRoot
     $manifest = Join-Path $root 'manifest.ini'
     $match = Select-String -LiteralPath $manifest -Pattern '^VERSION\s*=\s*([0-9.]+)$' | Select-Object -First 1
-    if (-not $match) { throw 'Extract the whole PaceCoach folder before starting a review.' }
+    if (-not $match) { throw 'Extract the whole No Notes release before starting a review.' }
     $version = $match.Matches[0].Groups[1].Value
     $html = [IO.File]::ReadAllText((Join-Path $root 'tools\review.html'), $utf8)
     $reader = [IO.File]::ReadAllText((Join-Path $root 'tools\session_reader.js'), $utf8)
@@ -46,6 +46,6 @@ try {
   Start-Process -FilePath $path
 } catch {
   Write-Host ('Could not open the review. ' + $_.Exception.Message) -ForegroundColor Yellow
-  Write-Host 'Open Review PaceCoach.html in the extracted release and choose your .session.txt file.'
+  Write-Host 'Open Review No Notes.html in the extracted release and choose your .session.txt file.'
   exit 1
 }

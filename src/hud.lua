@@ -19,7 +19,11 @@ local function statusCard(text, W, s)
   local lines = wrap(text, size, W - 28 * s)
   local h = (36 + #lines * 21) * s
   G.rect(0, 0, W, h, C.cardBg, 10 * s)
-  G.text('PaceCoach ' .. config.version, 12 * s, 14 * s, 8 * s, C.dim)
+  for i = 0, 2 do
+    local x = (15 + 5 * i) * s
+    G.line(x, 19 * s, x + 4 * s, 9 * s, C.yellow, 3 * s)
+  end
+  G.text('No Notes ' .. config.version, 12 * s, 37 * s, 8 * s, C.dim)
   for i, line in ipairs(lines) do
     G.text(line, size, 14 * s, (26 + (i - 1) * 21) * s, C.white)
   end

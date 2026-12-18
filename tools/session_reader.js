@@ -11,9 +11,9 @@ function readPaceFile(text, combo = false) {
   function check(ok, message = 'This recording is incomplete or damaged.') {
     if (!ok) throw new Error(message);
   }
-  check(typeof text === 'string' && text.length <= maxFileSize, 'Choose a PaceCoach file up to 12 MB.');
+  check(typeof text === 'string' && text.length <= maxFileSize, 'Choose a lap file up to 12 MB.');
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1000);
-  check(lines.length < 1000 && lines.shift() === 'PACECOACH 1', 'Choose a PaceCoach session file.');
+  check(lines.length < 1000 && lines.shift() === 'PACECOACH 1', 'Choose a No Notes session file.');
   const header = Object.create(null), sections = new Map();
   let current = header;
   for (const line of lines) {
@@ -78,7 +78,7 @@ function readPaceFile(text, combo = false) {
     if (!label || /[<>|#%\\\p{Cc}\p{Cf}\p{Cs}\uFFFD\u2028\u2029]/u.test(value.slice(2)) ||
         new TextEncoder().encode(value.slice(2)).length > 80) continue;
     // Mirror Names.clean. A generic section number would imply that
-    // PaceCoach numbering follows the official circuit map.
+    // the turn numbers follow the official circuit map.
     const id = label.toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss')
       .normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
     if (id.length < 2 || /^(unknown|unnamed|straight|start finish|pit lane)$/.test(id) ||

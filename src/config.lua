@@ -2,7 +2,7 @@
 -- These are starting values; they are meant to be tuned after real laps.
 
 return {
-  version = '0.14.0',
+  version = '0.15.0',
 
   grid = {
     cellM = 2,          -- target cell length along the track
@@ -299,7 +299,7 @@ return {
     },
   },
 
-  -- Updates from GitHub.
+  -- Keep the existing repository address for updates and shared laps.
   update = {
     base = 'https://raw.githubusercontent.com/ptonik/PaceCoach/main/',
     manifest = 'update.txt',

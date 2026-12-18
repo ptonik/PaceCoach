@@ -888,7 +888,7 @@ local function progressTab(app, W)
     paragraph('Progress is available for this session only. Check data storage and the car and track IDs.', W - 24)
   end
   paragraph('Guided uses your usual settings. Light keeps directions and brake cues. Route keeps directions. Solo leaves only the spotter if enabled.', W - 24)
-  paragraph('Only Solo counts as driving without PaceCoach. Compare similar tyres, fuel and conditions. Other driving aids are outside this check.', W - 24)
+  paragraph('Only Solo counts as unassisted practice. Compare similar tyres, fuel and conditions. Other driving aids are outside this check.', W - 24)
 end
 
 local function lapsTab(app, W)
@@ -1041,7 +1041,7 @@ local function settingsTab(app, W)
       u:check()
     end
     if u.state == 'available' and ui.button('Update now') then u:install() end
-    if u.state == 'done' and Sim.has['ac.unloadApp'] and ui.button('Reload PaceCoach now') then
+    if u.state == 'done' and Sim.has['ac.unloadApp'] and ui.button('Reload No Notes now') then
       Sim.unloadApp()
     end
   end
@@ -1053,7 +1053,7 @@ local function settingsTab(app, W)
 end
 
 local function diagnosticsTab(app, W)
-  line('PaceCoach ' .. tostring(app.version) .. '   state: ' .. tostring(app.state), C.white)
+  line('No Notes ' .. tostring(app.version) .. '   state: ' .. tostring(app.state), C.white)
   if Sim.fatal then
     line('Missing essentials: ' .. Sim.fatal, C.red)
   end

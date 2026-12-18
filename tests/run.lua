@@ -1761,7 +1761,7 @@ test('the session report reads like a debrief', function()
     said = { { text = 'ease off', count = 4 } }, mistakes = { { title = 'Locked brakes', count = 2 } },
     grip = { lat = { 1.2, 1.25 }, brake = 1.1 }, missing = { 'ui.slider' }, lastError = 'hud: boom',
   })
-  for _, want in ipairs({ 'PaceCoach session report', 'Laps: 12, 9 clean', 'Best lap: 1:23.456', 'Benchmark: teacher 1:22.000',
+  for _, want in ipairs({ 'No Notes session report', 'Laps: 12, 9 clean', 'Best lap: 1:23.456', 'Benchmark: teacher 1:22.000',
       '(you: +1.46 s)', 'Pace level: Club racer, 103.0%', 'Working on: T3. Brake about 10 m later. (2 tries)',
       'T1   +0.90 s to +0.08 s', 'brake point moves 21 m', 'Braking points   72', '[x] Stay on the track',
       'ease off x4', 'Locked brakes x2', 'cornering 1.20 / 1.25 g', 'missing on this CSP build: ui.slider', 'Last error: hud: boom' }) do

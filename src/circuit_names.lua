@@ -1,4 +1,4 @@
--- Corner IDs always refer to PaceCoach's own geometry. Section names
+-- Corner IDs always refer to the app's own geometry. Section names
 -- are display-only: no renumbering, no changes to targets or history.
 local Names = {}
 

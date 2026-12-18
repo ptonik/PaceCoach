@@ -24,7 +24,7 @@ Sim.field = field
 
 function Sim.log(message)
   local ok, fn = field(ac, 'log')
-  if ok then pcall(fn, 'PaceCoach: ' .. tostring(message)) end
+  if ok then pcall(fn, 'No Notes: ' .. tostring(message)) end
 end
 
 local CAR_ESSENTIAL = { 'speedKmh', 'gas', 'brake', 'splinePosition', 'position', 'lapTimeMs', 'lapCount' }
@@ -326,7 +326,8 @@ local function folder(name)
   return nil
 end
 
--- Folder of the app itself (for the sound files).
+-- The display name is No Notes. The CSP package and data folders keep
+-- their original IDs for in-place updates, bindings and saved progress.
 function Sim.appDir()
   local dir = folder('ScriptOrigin')
   if dir then return dir end

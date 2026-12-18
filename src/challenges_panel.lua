@@ -85,7 +85,7 @@ function Panel.draw(app,W,openTab)
         elseif ui.button('Arm One Shot') then c:arm(app) end
       end
     end
-    note('First results stay on this device. Solo uses no PaceCoach prompts. External assists can still be active.',W,C.dim)
+    note('First results stay on this device. Solo turns coaching prompts off. External assists can still be active.',W,C.dim)
     if not c.path or c.readOnly or c.saved==false then
       note('New results are available for this session only.',W,C.orange)
     end

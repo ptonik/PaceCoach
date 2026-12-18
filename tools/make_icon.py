@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws icon.png for the app: a bent corner arrow on a dark rounded square.
+"""Render the three No Notes slashes on a dark tile for the CSP sidebar.
 
 Pure standard library, no image packages needed:
     python3 tools/make_icon.py
@@ -11,15 +11,20 @@ import struct
 import zlib
 
 SIZE = 128
-BG = (22, 26, 34)
-ARROW = (255, 150, 40)
+BG = (16, 17, 18)
+GOLD = (255, 213, 57)
 
 
-def seg_dist(px, py, ax, ay, bx, by):
-    dx, dy = bx - ax, by - ay
-    length2 = dx * dx + dy * dy
-    t = 0.0 if length2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length2))
-    return math.hypot(px - (ax + dx * t), py - (ay + dy * t))
+def stripes(x, y):
+    """Match the 37 by 20 mark on the session replay at small sizes."""
+    unit = SIZE / 48
+    top = SIZE / 2 - 10 * unit
+    bottom = SIZE / 2 + 10 * unit
+    # Undo the 8/20 shear, then measure perpendicular to each slanted edge.
+    offset = x - (SIZE - 37 * unit) / 2 - (bottom - y) * 0.4
+    across = min(abs(offset - (3.5 + 11 * i) * unit) for i in range(3))
+    inside = min(y - top, bottom - y, (3.5 * unit - across) / math.hypot(1, 0.4))
+    return max(0.0, min(1.0, inside + 0.5))
 
 
 def rounded_alpha(x, y, radius):
@@ -31,34 +36,17 @@ def rounded_alpha(x, y, radius):
 
 
 def main():
-    # Stem up, bend to the right, arrow head.
     s = SIZE
-    stem = (0.36 * s, 0.86 * s, 0.36 * s, 0.50 * s)
-    bend = (0.36 * s, 0.50 * s, 0.68 * s, 0.30 * s)
-    dx, dy = bend[2] - bend[0], bend[3] - bend[1]
-    length = math.hypot(dx, dy)
-    dx, dy = dx / length, dy / length
-    px, py = -dy, dx
-    head = 0.20 * s
-    tip = (bend[2] + dx * 0.04 * s, bend[3] + dy * 0.04 * s)
-    segments = [
-        stem, bend,
-        (tip[0], tip[1], tip[0] - dx * head + px * head * 0.7, tip[1] - dy * head + py * head * 0.7),
-        (tip[0], tip[1], tip[0] - dx * head - px * head * 0.7, tip[1] - dy * head - py * head * 0.7),
-    ]
-    half = 0.065 * s
-
     rows = []
     for y in range(SIZE):
         row = bytearray([0])
         for x in range(SIZE):
             fx, fy = x + 0.5, y + 0.5
             alpha = rounded_alpha(fx, fy, 0.2 * s)
-            d = min(seg_dist(fx, fy, *seg) for seg in segments)
-            ink = max(0.0, min(1.0, half - d + 0.5))
-            r = BG[0] + (ARROW[0] - BG[0]) * ink
-            g = BG[1] + (ARROW[1] - BG[1]) * ink
-            b = BG[2] + (ARROW[2] - BG[2]) * ink
+            ink = stripes(fx, fy)
+            r = BG[0] + (GOLD[0] - BG[0]) * ink
+            g = BG[1] + (GOLD[1] - BG[1]) * ink
+            b = BG[2] + (GOLD[2] - BG[2]) * ink
             row += bytes((int(r), int(g), int(b), int(alpha * 255)))
         rows.append(bytes(row))
 

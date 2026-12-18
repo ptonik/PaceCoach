@@ -116,7 +116,7 @@ end
 -- Returns data, or nil and a reason.
 function Reference.decode(text)
   if type(text) ~= 'string' or not text:match('^PACECOACH 1') then
-    return nil, 'not a PaceCoach file'
+    return nil, 'not a No Notes lap file'
   end
   local data,seen = { laps = {} },{}
   local lap
