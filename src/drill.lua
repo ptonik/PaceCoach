@@ -21,6 +21,7 @@ function Drill:stop()
   self.phase = 'idle'        -- idle | saving | run | wait
   self.k, self.data = nil, nil
   self.attempts, self.best, self.last = 0, nil, nil
+  self.judged = false
   self.waitT, self.stuckT = 0, 0
   self.lastCell = nil
 end
@@ -36,9 +37,9 @@ function Drill:saved(data)
 end
 
 -- The result of the attempt just driven (time lost by the corner exit, ms).
-function Drill:record(lossMs)
-  self.last = lossMs
-  if not self.best or lossMs < self.best then self.best = lossMs end
+function Drill:record(lossMs, clean)
+  self.last = clean ~= false and lossMs or nil
+  if self.last and (not self.best or self.last < self.best) then self.best = self.last end
   self.judged = true
 end
 
@@ -91,6 +92,7 @@ function Drill:update(inp, dt)
   self.waitT = self.waitT + dt
   if self.waitT >= cfg.pauseS then
     self.phase, self.stuckT, self.judged = 'run', 0, false
+    self.last = nil
     self.attempts = self.attempts + 1
     self.lastCell = nil
     return 'load'

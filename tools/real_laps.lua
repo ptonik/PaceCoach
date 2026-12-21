@@ -18,7 +18,44 @@ local Reference = require('src/reference')
 
 local Real = {}
 
--- Returns { world =, store =, samples =, fake =, laps = { ms }, teacherMs = } or nil and a reason.
+-- Saved positions use the game's spline, replay turns use a driven line.
+-- Match in normalized lap space. Multiplication keeps a midpoint tie exact
+-- even when the stand-in resamples the replay onto a different grid.
+function Real.applyNames(track, data)
+  for i, c in ipairs(track.corners) do
+    c.tag, c.name, c.nickname = 'T' .. i, 'T' .. i, nil
+  end
+  if not data.names or not next(data.names) then
+    require('src/circuit_names').apply(track, data.track, nil)
+    return
+  end
+  local span, claimed = track.n * data.n, {}
+  for cell, row in pairs(data.names) do
+    if type(cell) == 'number' and cell >= 1 and cell <= data.n and type(row) == 'table' then
+      local pick, best = nil, math.huge
+      for _, c in ipairs(track.corners) do
+        if c.dir == row.dir then
+          local d = math.abs((c.apexCell - 1) * data.n - (cell - 1) * track.n)
+          local gap = math.min(d, span - d)
+          if gap < best then best, pick = gap, c
+          elseif gap == best then pick = nil end
+        end
+      end
+      if pick and best * track.lengthM <= 45 * span then
+        -- Two labels converged on one reconstructed bend. Leave its number
+        -- alone rather than depending on hash table iteration order.
+        if claimed[pick] == nil then claimed[pick] = row.label
+        else claimed[pick] = false end
+      end
+    end
+  end
+  for c, label in pairs(claimed) do
+    if label then c.nickname, c.name = label, c.tag .. ' · ' .. label end
+  end
+end
+
+-- laps, valid, help and quality share a one-based replay index. The last
+-- three are historical facts, never derived from reconstructed telemetry.
 function Real.load(sessionText, comboText)
   local session, why = Reference.decode(sessionText)
   if not session then return nil, 'session file: ' .. tostring(why) end
@@ -32,21 +69,26 @@ function Real.load(sessionText, comboText)
 
   local teacher
   local combo = comboText and Reference.decode(comboText)
-  if combo and combo.n == n then teacher = combo.laps.teacher end
+  if combo and combo.n == n and combo.track == session.track and combo.car == session.car then
+    teacher = combo.laps.teacher
+    if teacher and not teacher.valid then teacher = nil end
+  end
 
   -- The track as the game described it: the teacher follows the ideal line
   -- closely, so its path stands in for it; failing that, the fastest lap.
-  local lineLap = teacher
-  if not lineLap then
-    for _, lap in ipairs(laps) do
-      if not lineLap or lap.timeMs < lineLap.timeMs then lineLap = lap end
-    end
+  local best
+  for _, lap in ipairs(laps) do
+    if lap.valid and (not best or lap.timeMs < best.timeMs) then best = lap end
   end
+  -- An invalid lap can supply geometry, but never a personal best or ghost.
+  local lineLap = teacher or best or laps[1]
   local mirror = session.left == -1
   local sx = mirror and -1 or 1
   local points = {}
   for i = 1, n do points[i] = { x = lineLap.x[i] * sx, z = lineLap.z[i] } end
   local world = Track.build(points, { cfg = config.track, leftSign = 1 })
+  local metadata = { track = session.track, n = n, names = session.names }
+  Real.applyNames(world, metadata)
 
   local store = {}
   if teacher then
@@ -56,7 +98,9 @@ function Real.load(sessionText, comboText)
 
   -- Each lap as 60 samples a second, with how far it ran from the line.
   local samples, dt = {}, 1 / 60
-  local out = { world = world, store = store, samples = samples, laps = {},
+  local out = { world = world, store = store, samples = samples, laps = {}, valid = {},
+    labelTrack = function(track) Real.applyNames(track, metadata) end,
+    help = {}, quality = {}, helpMap = {}, reference = teacher or best,
     teacherMs = teacher and teacher.timeMs or nil,
     fake = { mirror = mirror, lengthM = (n > config.grid.minCells and n < config.grid.maxCells) and n * config.grid.cellM or nil } }
   local function at(arr, j, f)
@@ -65,6 +109,8 @@ function Real.load(sessionText, comboText)
   end
   for li, lap in ipairs(laps) do
     out.laps[li] = lap.timeMs
+    out.helpMap[li] = lap.helpMap
+    out.valid[li], out.help[li], out.quality[li] = lap.valid, lap.help, lap.quality
     local off = {}
     for i = 1, n do
       local a, b = points[i], points[(i % n) + 1]

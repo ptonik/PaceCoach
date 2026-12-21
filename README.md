@@ -1,78 +1,224 @@
-# PaceCoach
+# No Notes
 
-A co-driver and live driving coach for Assetto Corsa. It is made for people who
-are new to sim racing and do not know the tracks yet.
+![No Notes · A good coach knows when to shut up.](docs/no-notes.jpg)
 
-**From the first second, with nothing to set up:**
+**A driving coach for Assetto Corsa on PC.** Learn a corner with the radio on.
+See if you can keep the pace when it goes quiet.
 
-- **Calls every corner** before you get there, on screen and by voice:
-  "tight right", "hairpin left", "fast left, then right".
-- **Tells you when to brake.** The cue adapts to your speed: arrive slower and
-  it comes later.
-- **Shows a track map** with numbered corners, coloured by how sharp they are.
-- **Explains your mistakes** in plain language: locked brakes, wheelspin,
-  understeer, running off the track, coasting, and more.
-- **Records your laps** and keeps your best one.
+In **Auto**, the coach gives you less help at each turn as you get consistent.
+In the pits, call the mistake before you see the telemetry. In **Solo**, run
+three clean laps without cues. Compare the times with your last unaided stint.
 
-**Once it has a teacher lap** (see "Getting a teacher" below):
+[Install](#install) · [First drive](#first-run-checklist) · [Drive without cues](#drive-without-cues) · [Learn from a mistake](#learn-from-a-mistake) · [Find a teacher](#getting-a-teacher) · [Replay a session](#replaying-a-session) · [Troubleshooting](#quick-fixes)
 
-- **Coaches you through the corner while you drive it.** It compares you with
-  the teacher at the same spot on the track, many times a second, and speaks
-  up while there is still time to act: "brake harder", "ease off the brake",
-  "too early", "turn in", "wait", "full throttle", "move left".
-- **Gives you one thing to fix at a time.** After a lap or two it picks the
-  corner that costs you most, says what to change ("Brake about 15 m later"),
-  reminds you as you arrive there, and tells you how the attempt went. When
-  the corner is sorted it moves on to the next one.
-- **Real targets for every corner**: which gear and how slow, shown on the
-  card before you arrive, and a speed bar against the teacher at all times.
-- **A driving line on the track**, red where the teacher brakes and green
-  where it is on full throttle.
-- **Does not stop when you beat the teacher.** From then on it coaches you
-  against the **limit lap**: the fastest lap along your own line that the
-  car's grip, as seen so far, allows. When no time is being lost any more it
-  sends you looking for more grip, one corner at a time, and the limit moves
-  up when you find it.
-- **Coaches to your stage.** A beginner hears about staying on the track,
-  brake points and the line, one cue per corner. Corner speed, throttle
-  timing, smooth hands and consistency come next; trail braking and hunting
-  for grip only once those are in place.
-- **Watches your hands** (with a wheel): too many steering corrections in a
-  corner, or more lock than the corner needs, are named as causes.
-- **Can be measured against someone quick.** If a fast lap for your car and
-  track has been shared in this repository, the app downloads it and uses it
-  as the benchmark and as part of the limit lap.
-- **Does what a coach in the passenger seat does without talking.** It
-  sends you back to try the same corner again without driving the lap, puts
-  a lead car on the track for you to follow, sets out cones and a brake
-  marker that moves as you improve, and shows the corner ahead on the HUD as
-  brake and throttle shapes to trace with your feet.
-- **Teaches racing, not only lapping.** A spotter calls cars alongside
-  ("car left", "clear") and the coach keeps quiet while you are in traffic.
-  A stint coach counts laps in a row close to your best. A licence ladder
-  from "track ready" to "endurance ready" asks for pace and for repeating it
-  without a mistake.
-- **Keeps score of your progress**: a pace level from Rookie to On the limit,
-  skill scores for braking points, corner speed, exits, line and consistency,
-  five training steps to tick off, your ideal lap, and a line per session so
-  you can see the trend over days.
+![Read the lap before revealing the times. The three traces and chase view use the scripted learner's recorded passes.](docs/instinct-preview.png)
 
-**And it keeps itself up to date**: it fetches new versions from this
-repository by itself.
+*Lap four. Which turn cost you the most time? Pick a turn, then call what
+you felt. The replay reveals both answers together.*
 
-![A frame of the replay](docs/replay-preview.png)
+## Inside No Notes
 
-*A frame from a replay of a simulated session. The overlay on the right is
-what the app drew; the track view is a stand-in for the game.
-`tools/make_replay.sh` builds the page.*
+- **Coach** asks for two predictions before the pit debrief when the traces
+  are clear. A correct guess earns credit for the turn and the measured
+  difference. “Not sure” records an attempt. Skipping leaves the score
+  untouched. Turn questions off under **More → Settings**.
+- **Driver** keeps a portrait of your most recent 12 clean laps here. It
+  looks for recurring patterns, tracks how much radio you actually hear,
+  and separates your Solo reads from your overall accuracy. The challenge
+  logbook includes One Shot, The Professor and Sunday Driver.
+- **Still got it?** appears before old hints on your next visit. Take three
+  quiet laps or resume coaching. If you drive off, the existing choice
+  resumes. A cold comparison waits for a new visit.
+- **Stuck at the same pace?** Ten comparable clean laps with a repeated
+  difference can unlock a two-lap refresher. Only the selected turn gets
+  coached. Three Solo laps follow. If there is no matched Solo baseline,
+  three more come first. A missed cue, changed reference or compromised
+  comparison stops the check without claiming a gain.
+- **[Named turns](docs/circuit-names.md)** follow your installed layout.
+  Find Duża Patelnia on Tor Poznań or the Karussell on the Nürburgring.
+  Try the Polish aliases in **More → Track** and **Ask**.
 
-> **Status (0.9.1): early release.** The logic is covered by automated tests,
-> and the whole app runs against a stand-in for the game. In that simulation
-> a learner who starts 3.7 s off the teacher beats it on lap 12 and is within
-> 0.3% of what the simulated car can really do after 45 laps. That shows the
-> coaching logic holds together; it says nothing yet about a human driver.
-> The app has had very little time in the real game. Expect rough edges, and
-> please report them with the Diagnostics screenshot described below.
+## A first session
+
+1. **Park and open School.** Start with Turn. Predict which line leaves the
+   best exit, try three apexes, then compare your own times. Keep the entry
+   speed similar. The app records the result and leaves judging the line to you.
+2. **Drive a stint in Auto.** When a turn clicks, the coach gradually stops
+   talking there. Bind a wheel button under **More → Settings** to ask for
+   help at one turn. That lap leaves the unaided comparison.
+3. **Park and open Ask.** Try “Why am I slow at T2?” or “What changed on my
+   fastest lap?” The offline coach answers a small set of questions from your
+   laps, remembers follow-ups and links to the relevant drill. The same
+   questions are available as buttons when typing is unavailable.
+4. **Open the debrief.** Double-click **Review latest session.bat** in the
+   extracted release. Scrub your two passes, switch on the ghost, try a blind
+   exit-speed comparison or save a PNG. Take one experiment into the next run.
+5. **Come back before warming up.** In **Driver**, start a cold check before
+   moving. Log three clear Solo laps. Try it again after a week, or take the
+   brake-marker exercise to a different circuit.
+
+**School** covers grip and balance, threshold braking, apex choice, throttle,
+brake release, linked turns, racecraft and independent pace. Getting the
+question right, logging an experiment and passing a measured check are
+separate. Racecraft starts with a knowledge check. Five School challenges include three
+repeatable exits, a frozen personal target and a three-lap graduation drive.
+In Settings, **Chase my best** switches the on-track lead car to the best
+saved before this session. It stays hidden on Solo laps.
+
+**Driver** records observations of brake point and release, line, throttle,
+steering and exit speed across cars and tracks. It keeps up to 360 clean laps
+within 1 MiB in `driver-profile.txt`. Cold checks use the last eligible Solo
+group from a previous session on this combination. A week away unlocks a
+seven-day return check. A transfer check compares repeatability of brake
+markers at comparable approaches across combinations. It never compares
+raw lap times across different circuits.
+
+The check uses fuel, tyre compound, temperature and wear, track temperature,
+wetness, grip, assists and your optional setup name where available.
+A known mismatch blocks a pace verdict. Unknown fields are disclosed.
+The rolling **Progress** medians are descriptive and use all eligible Solo
+laps. Use **Driver** for the stricter comparison.
+
+## Practise with another car
+
+In an offline session with AI, open **School → Race** while parked. Answer
+the question and choose **Follow**, **Share** or **Order change**. If the
+encounter happens naturally, return to School after a valid lap. You can
+compare the estimated gap to the same AI car at entry, apex and exit.
+There is no in-car instruction to overtake. Contact, clearance and race
+position cannot be inferred from these measurements. The exercise needs
+offline status, AI identification and live positions. It stays off in Solo.
+
+## Drive without cues
+
+Open **Panel → Progress**. Auto is on by default. It remembers your level for
+this car and track. You can also choose **Guided** or **Solo** for the session
+and return to **Auto** at any time.
+
+| Level | Help available while driving |
+| --- | --- |
+| Guided | Your usual coaching, reminders and visual aids |
+| Light | Directions and braking cues, including lift points |
+| Route | Turn directions and distance |
+| Solo | Only the spotter, if enabled |
+
+**How to earn less help.** Each corner has its own progression, saved
+in `.corners.txt`. Two clear passes within 0.18 s of the target at both
+the exit and the end of the segment can earn a quieter step. A missed turn
+brings a reminder back. Two consecutive misses move that corner down a
+level. **Held solo** means two successful quiet passes there. Watch the
+tiles in **Progress**. A lap with different cue levels is **Adaptive**.
+It counts toward practice, outside both Guided and Solo timing groups.
+
+The full-lap gate also checks for three clean laps within 1.2% of recent
+pace and unresolved corners. Two invalid laps or laps over 2.4% off pace
+bring help back. A substantial repeated corner loss can do the same even on
+a quick lap. Changes take effect at a timing line after the game confirms
+validity. **Quiet radio** in Auto keeps most technique prompts at the focus
+turn. An alongside warning takes priority.
+
+The pace target uses the fastest three-lap median within your last nine
+clean, clear laps, or your latest clean time until there are three. Memory
+Laps are a separate route-assisted exercise. Traffic, pit visits, AI driving,
+corner repeats and mixed or incomplete attempts do not advance the count.
+
+**How to tell if it stuck.** Check three things in Progress.
+
+- **Pace.** Compare your last three clean Solo laps with the previous three.
+  Both numbers are medians. A change within 0.1% reads as steady. The last
+  three clean Guided laps give a separate baseline.
+- **Consistency.** Compare the spread between fastest and slowest in each
+  group. A smaller spread means you repeated the pace more closely.
+- **Clean finishes.** Invalid attempts stay in the clean rate for the last
+  ten eligible Solo attempts. Traffic and skipped laps stay out.
+
+**Review a turn.** The panel looks for the biggest slowdown of at least
+0.08 seconds in a comparable segment. If there is none, it can show a gain
+instead. Jump straight into Learn to examine it. Before you have six clean
+Solo laps, it can compare your latest three against three Guided laps.
+Missing or patched timestamps and segments that span the timing line are
+left out. Segment medians need not add up to the whole-lap median.
+
+The app keeps up to 60 lap summaries in the local `.progress.txt` file for
+the same car, track and sampling grid. Only assistance from No Notes is tracked.
+Compare similar fuel, tyres, weather, setup and game assists. A faster time
+alone cannot tell you what caused it.
+
+## Try one corner
+
+1. **Listen on the way in.** The first lap is for learning the route. An
+   estimate gives you a line and braking points before you have a reference.
+2. **Check the exit.** Open **No Notes Panel → Coach** in the pits. Pick up
+   the next exercise, see the two timing splits and compare the last pass
+   with the reference. If you gained at turn-in and lost it on the straight,
+   the corner still needs work.
+3. **Repeat the good one.** Hold one input steady, change another, then
+   repeat. Learn breaks the loss down from turn-in to apex, exit and the
+   following straight. If you improved the split but gave it back on exit,
+   the coach flags the trade. A corner repeat ends too soon to verify the
+   straight. Use a full lap for confirmation.
+
+In the 30-lap demo, the first hairpin costs 1.47 seconds. The recording
+starts after braking begins. Even when the time improves, the coach
+cannot verify where braking started. Look for an explanation at T2 instead.
+
+> **Preview build · 0.15.0**
+>
+> The synthetic driver sees a fully rendered focus instruction or a spoken
+> cue that actually starts. Muted Guided and Solo receive the same input.
+> A second driver model can forget, experiment independently and tire.
+> These runs test software behaviour.
+> Human learning and Windows compatibility still need validation. The
+> [pilot plan](docs/driver-study.md) and [local score sheet](tools/driver-study.html)
+> assign 21–30 participants in trios to Auto, Guided and Solo practice,
+> then compare their driving without help.
+> If something looks wrong, include Diagnostics and the
+> [session report](#the-session-report).
+
+## Learn from a mistake
+
+**What would you bet on?** Two passes reach the same apex speed after
+different entries. Which leaves faster? In the [offline
+replay](#replaying-a-session), choose **Read the lap → Try it** and make
+your call. Jump between the two runs after the reveal. Check the time through
+the segment too. The fastest exit and the fastest segment can tell different
+stories.
+
+**Back in the pits**, open **Panel → Learn** or choose **Why this corner?**
+on the Coach tab. Pick a turn without changing your active lesson.
+
+- **What happened?** Look for a pattern. A lock-up on laps 2 and 4 counts
+  twice even if the detector fires several times on one lap. Before there
+  is a timing reference, the car's own signals can already give you a drill.
+- **Why might it matter?** A sliding front tyre can make it harder to turn.
+  The signal by itself cannot tell you how much time that cost.
+- **Try one change.** For a lock-up, keep your marker and lower peak brake
+  pressure slightly. Leave the line alone for this attempt.
+- **Check it.** Can you turn in on line twice without another lock-up?
+  Once you hit a practice target, the card asks you to repeat it.
+
+Car signals cover the last five lap numbers including the current lap.
+Timing reviews use up to six recent passes with the same reference and
+split length. A corner repeat ends at the exit. A full segment includes the
+straight after it. Use **See car signals** or **See timing evidence** when
+both are available. The next session can bring back a question about a
+recurring issue or a correction on the same car, circuit and turn.
+
+### Try a memory lap
+
+1. Save a clean lap, stop corner repeat and pick a turn in **Learn**.
+   Select **Try a memory lap**. The app remembers your best lap and its
+   exit speed at that moment.
+2. On the next crossing of the timing line, drive one lap by feel.
+   No Notes hides its driving line, cones, ghost and technique prompts.
+   Route calls and the spotter stay available if enabled. Your usual
+   settings return automatically at the next crossing.
+3. When parked, go back to **Learn**. Did that exit feel slower, close or
+   faster? Commit to a guess or choose **Reveal**. Compare the exit speed
+   with the lap gap. Within 2 km/h counts as close.
+
+An invalid lap, detected traffic or missing exit data skips the comparison.
+You can cancel from **Learn** at any time.
 
 ## What you need
 
@@ -82,42 +228,42 @@ what the app drew; the track view is a stand-in for the game.
 
 ## Install
 
-### The easy way
+### Quick install
 
-1. Download this repository (green **Code** button, **Download ZIP**) and
-   unpack it anywhere.
-2. Close the game. Open the `install` folder and double-click
-   **Install PaceCoach.bat**.
+1. Close Assetto Corsa. Unpack the preview archive, then double-click
+   **Install No Notes.bat**. If you downloaded the source from GitHub, the
+   installer is inside the `install` folder.
+2. Start a session. Open **No Notes** and **No Notes Panel** from the app
+   bar at the right edge of the screen. **No Notes Map** is optional.
+3. Keep the main window open while driving so the app can record your laps.
 
-The installer finds your Assetto Corsa folder through Steam (or asks for it),
-moves any older PaceCoach folders out of the way, and copies the app in under
-the one name the game accepts. It also adds **PaceCheck**, a tiny app that
-reports what is wrong if PaceCoach will not start. `install/install.ps1` is
-short and says exactly what it does. It is new and has not been proven on
-other people's PCs yet; if it stops with a message, install by hand.
+**Upgrading from PaceCoach?** Your existing settings and lap files stay where
+they are. The app still uses the `PaceCoach` folder and Lua entry point.
+Leave those names in place. The installer finds Assetto Corsa through Steam
+or asks for the path. It moves the previous app folder aside and includes
+**PaceCheck**, a small diagnostic app for startup problems.
 
-**Update PaceCoach from GitHub.bat** in the same folder does the same with the
-newest version from this page, without you downloading anything first.
+The release archive includes **Update No Notes from GitHub.bat**. It follows
+the repository's main branch. To try the preview before it merges, run the
+installer from the preview archive instead.
 
 ### By hand
 
 1. Copy the whole folder into `assettocorsa\apps\lua\` and name it
    `PaceCoach`, so that you end up with
    `assettocorsa\apps\lua\PaceCoach\manifest.ini`.
-   The folder name matters: CSP runs the Lua file named after the folder.
+   CSP runs the Lua file named after the folder.
    `PaceCoach` works, and so does `PaceCoach-main` (what GitHub's ZIP unpacks
    to). Any other name will not start, and neither will a folder nested
    inside another folder. Delete older copies first.
 2. Start any session. Move the mouse to the right edge of the screen to open
-   the app bar and click **PaceCoach**. Open **PaceCoach Panel** too, and
-   **PaceCoach Map** if you want the map on screen while driving.
+   the app bar and click **No Notes**. Open **No Notes Panel** too, and
+   **No Notes Map** if you want the map on screen while driving.
 3. Drag the windows where you want them. The HUD scales with its width.
-
-Keep the main PaceCoach window open while you drive: recording runs with it.
 
 **Make it big enough to read.** Everything in the HUD scales with the width
 of its window, and the default is small on a large or ultrawide screen. Drag
-the corner of the PaceCoach window until you can read the card at a glance
+the corner of the No Notes window until you can read the card at a glance
 without looking away from the road.
 
 ### What you get, and when
@@ -128,8 +274,9 @@ without looking away from the road.
 | After your first complete lap | Live coaching, feedback after every corner, a focus corner, the lead car. A lap with an off in it is enough to start; a clean lap (no more than two wheels off) also counts as your best |
 | With an AI car of the same model in the session | A teacher lap: real targets, the pace level, the licence ladder |
 
-The HUD has a dim line saying which of these it is working from, and Panel →
-Coach lists the steps with the ones you have ticked.
+The label above the turn tells you which reference is active. **Panel →
+Coach** shows your next exercise and session stats. A practice lap with a
+trip off the track can get coaching started, but it never becomes a best lap.
 
 ## Updates
 
@@ -142,11 +289,11 @@ you start the game. A note on the HUD tells you when that happened.
 - It talks to `raw.githubusercontent.com` only: one small request per session
   to look, and more only when there is something to download.
 - If anything about a download looks wrong, nothing is installed.
-- **Panel → Settings → Updates** has both switches (look for updates;
+- **Panel → More → Settings → Updates** has both switches (look for updates;
   install without asking), the current state, and **Check for updates** /
   **Update now** buttons.
 - If your CSP build cannot download files, the panel says so; use
-  **Update PaceCoach from GitHub.bat** instead.
+  **Update No Notes from GitHub.bat** instead.
 
 ## Getting a teacher
 
@@ -163,7 +310,7 @@ The teacher is saved per car and track, so you only need to do this once. In
 later sessions, including solo practice, it is there from the first corner.
 If an AI driver later sets a faster clean lap, it replaces the old one.
 
-**Panel → Teacher** shows which benchmark is in use, your gap to it, your last
+**Panel → More → Teacher** shows which benchmark is in use, your gap to it, your last
 pass through every corner, and the target for every corner.
 
 If you beat the teacher, the limit lap becomes the benchmark (see "Past the
@@ -174,7 +321,7 @@ estimate until there is a teacher.
 
 ### A lap from a faster friend
 
-If a friend uses PaceCoach with the same car and track, they can send you
+If a friend uses No Notes with the same car and track, they can send you
 their lap file from `Documents\Assetto Corsa\PaceCoach\`. Put it in the same
 folder on your PC and change the ending of its name from `.txt` to
 `.teacher.txt`. The faster of that lap and the AI lap is used.
@@ -185,29 +332,30 @@ Pick an original Kunos track and a slow car.
 
 **Part 1: on your own (about 10 minutes)**
 
-1. **Panel → Diagnostics.** The self-test should say all checks passed. The
+1. **Panel → More → Diagnostics.** The self-test should say all checks passed. The
    live values (speed, throttle, brake, position) should change as you drive.
-2. **Panel → Track.** The map should look like the track. Check that the
+2. **Panel → More → Track.** The map should look like the track. Check that the
    number of corners and their directions match what you see from the car.
+   A yellow label marks the active turn. The chequered stripe marks the timing line.
 3. **Drive a calm lap.** Before each corner you should see the card and hear
    the direction, then "brake".
 4. **Lock the brakes once and put four wheels off once.** A tip should appear
    for each.
 5. **Finish one clean lap.** You should see "Reference lap saved". Leave the
    session, come back with the same car and track, and the best lap should
-   still be listed under **Panel → Laps**.
+   still be listed under **Panel → More → Laps**.
 
 **Part 2: with a teacher (about 10 minutes)**
 
 6. Start a session with one to three AI opponents in the same car.
-   **Panel → Teacher** should say it is watching that many cars.
+   **Panel → More → Teacher** should say it is watching that many cars.
 7. After their first full lap or two you should get "Teacher lap recorded".
    The card should now show a gear and a speed for each corner, and a thin
    speed bar should appear under it.
 8. Drive two laps. You should hear "turn in" at the main corners, and a live
    cue such as "ease off the brake" when you are well off the teacher's
-   pace. After each corner a line of feedback should appear, and a coloured
-   line should lie on the track ahead of you.
+   pace. Expect a coloured line on track and feedback on the clearer
+   stretches between corners.
 9. At the end of a lap the note should name your biggest loss and a focus
    corner. **Panel → Coach** should show the same focus, your skill scores
    and the training steps.
@@ -221,19 +369,19 @@ Diagnostics**, and the last lines of
 | What you see | What to do |
 |---|---|
 | The app is in the list but its windows stay empty | The game is not running the app's code, which nearly always means the folder is named wrong, nested, or an older copy is still there. Run the installer (see Install), or open **PaceCheck** from the app bar and send a screenshot of it. |
-| Left and right are the wrong way round | Panel → Settings → "Swap left and right" |
-| No voice | Panel → Settings → "Test the voice". Check Diagnostics for the voice status. The on-screen card works without sound. |
+| Left and right are the wrong way round | Panel → More → Settings → "Swap left and right" |
+| No voice | Panel → More → Settings → "Test the voice". Check Diagnostics for the voice status. The on-screen card works without sound. |
 | "This track has no ideal line" | The track has no AI line (some mod tracks). Lap recording and mistake tips still work; corner callouts and coaching cannot. |
 | Brake cue feels far too early (no teacher yet) | Normal at first: the app starts cautious and trusts the car more as it sees you corner and brake harder. A teacher lap fixes this properly. |
 | Brake cue feels too late or too early (with a teacher) | Change "Brake cue earlier by" in Settings. |
-| Corners are called too early or too late | Panel → Settings → "Call corners ... before braking". Lower is later. |
-| The coach talks too much | Panel → Settings: switch off "turn in", the line advice, praise, or all live coaching. The beginner HUD already limits it to two cues per corner. |
-| No teacher appears | The AI cars must be the same model as yours, and one of them has to finish a clean lap without visiting the pits. Panel → Teacher shows how many cars are being watched. |
+| Corners are called too early or too late | Panel → More → Settings → "Call corners ... before braking". Lower is later. |
+| The coach talks too much | Panel → More → Settings: switch off "turn in", the line advice, praise, or all live coaching. The beginner HUD already limits it to two cues per corner. |
+| No teacher appears | The AI cars must be the same model as yours, and one of them has to finish a clean lap without visiting the pits. Panel → More → Teacher shows how many cars are being watched. |
 | Corner repeat does nothing | It needs a focus corner (drive a lap or two with a benchmark) and an offline practice session with no other cars. It starts the next time you approach that corner at speed. |
-| The HUD is too small to read | Drag the corner of the PaceCoach window. Everything scales with its width. |
+| The HUD is too small to read | Drag the corner of the No Notes window. Everything scales with its width. |
 | "Estimated line and brake points" will not go away | The coach is waiting for one complete lap. It does not have to be clean. |
-| No line on the track | Panel → Teacher shows the line's status. If it reports an error, send it to me; the rest of the app is unaffected. Meanwhile the game's own "Ideal line" assist is a good substitute. |
-| "Update failed" in Settings | Nothing was changed. Try "Check for updates" again later, or run **Update PaceCoach from GitHub.bat**. |
+| No line on the track | Panel → More → Teacher shows the line's status. If it reports an error, send it to me; the rest of the app is unaffected. Meanwhile the game's own "Ideal line" assist is a good substitute. |
+| "Update failed" in Settings | Nothing was changed. Try "Check for updates" again later, or run **Update No Notes from GitHub.bat**. |
 
 ## Reading the HUD
 
@@ -246,15 +394,14 @@ Diagnostics**, and the last lines of
 - **After a mistake** (a slide, a lock-up, four wheels off) it keeps quiet
   until you have the car back, then calls the corner ahead again.
 - **Second line**: with a teacher, the gear and the slowest speed to aim for.
-- **Bar**: fills up as you approach the brake point. When the card turns red
-  and says **BRAKE**, brake. If you are already braking it does not nag.
-- **FOCUS strip** under the card: the one instruction for this corner, while
-  it is the corner you are working on.
-- **Speed bar** ("vs teacher"): your speed against the teacher's at this
-  exact point. Green to the right means faster, red to the left slower.
-- **Card below**: one thing at a time. After a mistake, what happened and
-  why. Just past each corner's exit, the time lost there and the main cause.
-  At the end of a lap, your biggest loss and what to work on next.
+- **Countdown** fills over the last 200 m. Check whether it says **brake**
+  or **lift**. The countdown clears once you have started the action.
+- **FOCUS** is the change to make on this approach. Each filled dot is a
+  successful attempt. When a driving cue takes over, it gets the whole card.
+- **Speed bar** compares your speed with the reference at the same spot.
+  Right is faster, left is slower. The time split tells you whether it paid off.
+- **Feedback** waits for room. A turn instruction takes priority over past
+  results. If you miss a result, review it in the pits.
 
 ### What the coach says while you drive
 
@@ -286,16 +433,27 @@ deliberately cautious.
 
 ## The lesson plan
 
-**Panel → Coach** is the page to open in the pits.
+**Panel → Coach** opens with the next exercise, the evidence from the last
+pass and a target. A timing exercise checks two gaps to the reference, one
+at the exit and one on the following straight. Both must be small enough.
+Repeat mode ends at the exit and shows a single target.
+
+Use **Previous turn** and **Next turn** to inspect other corners without
+changing your lesson. **Follow focus** comes back to the coach's pick.
+White is your speed, blue is the reference. The red strips below show the
+reference brake input above your own. The six most recent attempts read
+left to right. The yellow underline marks the latest one. A negative time
+means you were quicker. **OUT** means the pass left the track and earns no
+time or progress. A pass in traffic sits out the comparison entirely.
 
 - **Focus corner.** The corner with the biggest typical loss over your last
   three passes, and its most common cause. One bad pass does not count for
   much. The instruction moves in steps: a brake point that is 60 m too early
   is moved 25 m at a time, not all at once.
-- **How a focus ends.** Two good passes in a row and the corner is "sorted";
-  the coach names the next one. "Good" is judged over the whole stretch from
-  the straight before to the straight after, so a slow exit cannot hide.
-  After five tries with no progress the corner is put aside for a while.
+- **How a focus ends.** A verified correction needs two matching attempts,
+  a measured input change, comparable approach speeds, a sound exit and a
+  gain that lasts down the straight. Multiple changes or missing measurements
+  can leave the explanation open. The coach can move on and return later.
 - **How to do it.** Under the instruction are two or three lines on the
   technique, and a **speed trace** of your last pass through the focus corner
   against the benchmark, with the braking of both marked underneath.
@@ -306,7 +464,8 @@ deliberately cautious.
 - **Training steps**, in the order a beginner should take them: stay on the
   track, brake at the right place, carry the speed, get on the power, be
   consistent. Each shows how far along you are.
-- **Skills**: five scores from 0 to 100 against the teacher.
+- **Skills** cover braking, corner speed, exits, line, smooth hands and
+  consistency. A dash means there is too little data to score that skill.
 - **Ideal lap**: the best you have driven through every part of the track,
   added up. It is a lap you have already driven, only not in one go.
 - **Where the time goes**: every corner, biggest typical loss first.
@@ -344,16 +503,16 @@ a teacher lap, a shared lap, or (driving alone) your own limit lap.
   exit. Top left is the speed to aim for at the apex, and after the apex how
   far off it you were.
 
-Each has its own switch in Panel → Settings.
+Each has its own switch in Panel → More → Settings.
 
-## Race school
+## Race licences
 
 One fast lap gets you a grid slot. A race, and above all a long one, is won
 by doing nearly that lap again and again, in traffic, without a mistake.
 
 - **Spotter.** With other cars on track it says "car left" or "car right"
   when one is alongside, "three wide" when there is one on each side, and
-  "clear" when they have gone. The HUD card gets a red edge on that side.
+  "clear" when they have gone. The card names the occupied side and lights up that edge.
 - **No coaching in a fight.** While a car is alongside or within 25 m ahead,
   the live coach says nothing, and a corner taken in traffic is left out of
   the lesson plan: it says nothing about how you drive it alone.
@@ -381,8 +540,9 @@ fight back are not covered, and no app replaces the hours.
 
 ## Coaching stages
 
-Panel → Coach shows which of three stages you are at. It comes from your pace
-level when there is one, otherwise from the training steps.
+These stages determine what you practise. The separate assistance levels
+in Progress control how much you hear. Panel → Coach shows your training
+stage based on your pace level or the steps you have completed.
 
 1. **Foundations** (Rookie, Novice): losses from running off, braking at the
    wrong place and missing the line are picked first, even when a slow apex
@@ -394,19 +554,63 @@ level when there is one, otherwise from the training steps.
 
 ## Replaying a session
 
-With "Keep the last laps of each session" on (the default), the app also
-writes the last six laps to `<track>__<car>.session.txt` next to the report.
-On a computer with LuaJIT, ffmpeg and Python:
+**From the release ZIP**, open **Review latest session.bat** or drop a
+`.session.txt` file onto **Review No Notes.html**. Add the matching
+`.txt` for the teacher ghost. This runs locally. The launcher caches one
+review in `%LOCALAPPDATA%\PaceCoach\Latest review.html`. The offline reader
+reconstructs the lap from recorded data. It has no original radio or HUD.
 
-```
-tools/make_replay.sh my-session.html --session <file.session.txt> --combo <track__car.txt>
+**From source**, use Bash, LuaJIT, ffmpeg and Python 3 to generate a replay
+with reconstructed calls and HUD, or to run the scripted demo.
+
+```sh
+tools/make_replay.sh demo.html 30
 ```
 
-builds a page that plays those laps back from above, with the HUD and the
-voice as the app produces them for those laps. It is the current version of
-the app run over your laps again, so it shows what it says now, which can
-differ from what you heard in the car. Lock-ups, slides and track limits are
-not in the file.
+For your own session, leave **Keep the last laps of each session** enabled.
+The app saves up to 20 laps next to the report. Replace the sample
+paths below with your session and matching car/track files.
+
+```sh
+tools/make_replay.sh my-session.html --session my-car.session.txt --combo my-car.txt
+```
+
+Open the HTML file in a browser. Select a turn and press **L** to loop it.
+Use **[** and **]** to switch laps at the same spot. Compare the solid pedal
+traces with the dashed reference and check your exit speed. **Space** pauses
+playback. **Shift + Left/Right** steps a frame. Click a caption to hear it again.
+
+**Call the lap** opens a blind comparison when the recording supports it.
+Choose a turn and a measured signal, or skip to the debrief. The score for
+this browser exercise lasts for the page visit. The chase camera renders
+the logged motion against stylized scenery. A browser with canvas capture
+and WebM recording can save a silent vertical highlight locally.
+
+**Ask** in the replay answers a limited set of questions from the local
+measurements after the reveal. Typed questions work offline. Read-aloud
+requires an installed English voice. Mic input is optional and appears
+only in a supported top-level secure page with an on-device English pack.
+There is no network recognition fallback.
+
+**First Solo** jumps to the first quiet lap in a mixed session. The
+**Driving solo** strip lets you replay any lap by assistance level. Its
+statistics use only the laps in that file. Older recordings without mode
+labels can still play but cannot establish a Solo result.
+
+**Read the lap** uses two consecutive valid laps with the same reference type.
+The choices come from your own measured exit speeds. You can try it solo.
+The page skips incomplete, ambiguous or nearly identical examples. From 0.12.0
+onwards detected traffic is excluded. In the demo, the learner and its pedal
+inputs are scripted.
+
+The yellow car is yours. The white ghost follows the teacher from the
+matching file, or your fastest valid lap in the session if there is no
+teacher. Without a valid reference, you can still replay your own driving.
+The graph keeps that reference even when the coach moves on to the limit lap.
+
+The source build runs the current app again over your saved laps. The calls can differ from
+what you heard in the car. Lap validity is recorded, but the file lacks the
+individual lock-ups, slides and track-limit events.
 
 ## The session report
 
@@ -414,7 +618,8 @@ After every lap the app writes the session up as plain text in
 `Documents\Assetto Corsa\PaceCoach\<track>__<car>.report.txt`: laps, best
 lap, benchmark, pace level, the focus corner, where the time goes, skills,
 what the coach said, mistakes, the grip it has seen, and anything the game
-build is missing. Panel → Coach shows the exact path. It is the file to send
+build is missing. When there is a lesson, the report also records the
+observation, explanation, exercise and check. Panel → Coach shows the exact path. It is the file to send
 when you want a second opinion on your driving, or when something looks
 wrong.
 
@@ -481,7 +686,7 @@ at the bonnet, and change one thing at a time.
 
 ## Settings
 
-Panel → Settings.
+Panel → More → Settings.
 
 - **Beginner HUD**: one thing at a time. Off adds deltas and pedal bars.
 - **Show mistake tips**: also covers the feedback after each corner.
@@ -509,6 +714,11 @@ Your laps and your history are saved in `Documents\Assetto Corsa\PaceCoach\`,
 a few small files per car and track. Updating or reinstalling the app does
 not touch them.
 
+The personal notebook uses `driver-profile.txt` for clean laps,
+`driver-reads.txt` for the latest 200 prediction outcomes and
+`driver-challenges.txt` for dated achievements. Keep separate data folders
+when sharing a simulator. The pilot instructions cover this setup.
+
 ## For tinkering
 
 The `tests`, `tools`, `install` and `extras` folders are not used by the
@@ -517,6 +727,36 @@ game. With LuaJIT installed:
 ```
 luajit tests/run.lua            # logic tests
 luajit tests/smoke.lua          # whole app against a stand-in for the game
+luajit tests/practice.lua       # feedback, goals, repeat cues and corner review
+luajit tests/learning.lua       # diagnoses, corrections and evidence
+luajit tests/incidents.lua      # recurring car signals and traffic
+luajit tests/study.lua          # Learn, memory lap, debrief and next session
+luajit tests/support.lua        # automatic progression and recovery
+luajit tests/adaptive.lua       # live modes, spotter, saved history and report
+luajit tests/graduation.lua     # quiet control, frozen driver, wheel help and pit navigation
+luajit tests/profile.lua        # condition matching, retention and transfer
+luajit tests/evidence.lua       # verified inputs, trade-offs and missing signals
+luajit tests/school.lua         # lessons and challenges
+luajit tests/engineer.lua       # pit questions and comparison rules
+node tests/debrief.cjs          # matched playheads, local ghost and trend
+node tests/review.cjs           # local import and reconstruction
+node tests/driver-study.cjs     # allocation, data entry and pilot analysis
+luajit tests/racecraft.lua      # offline AI, sampling and invalid-lap guards
+luajit tests/diagnosis.lua      # two blind predictions, clarity checks and scoring
+luajit tests/identity.lua       # recent history, strengths and repeat patterns
+luajit tests/return_check.lua   # first screen, pit exit and three Solo laps
+luajit tests/plateau.lua        # cue delivery and recheck
+luajit tests/challenges.lua     # achievements, dates and frozen targets
+luajit tests/circuit_names.lua  # aliases, layouts, display and saved anchors
+luajit tests/retention.lua 42   # synthetic controls, 20 practice and six quiet laps
+node tests/instinct.cjs         # blind comparisons and chase camera
+node tests/pit_chat.cjs         # offline answers and local-only speech
+luajit tests/solo_split.lua     # comparable corner segments
+luajit tests/independence_board.lua  # progress display and text fallback
+node tests/independence.cjs     # replay trends, radio transitions and seeking
+node tests/read_lap.cjs         # replay questions, ties and missing samples
+luajit tests/map_layout.lua     # map sizing, crowded corners and fallback APIs
+luajit tests/replay.lua         # matching teacher, solo and invalid sessions
 luajit tests/story.lua 45       # prints what the coach says to a simulated learner, lap by lap
 tools/make_replay.sh out.html   # the same session as a page you can watch (needs ffmpeg, python3)
 tools/make_voice.sh [voice]     # regenerate the voice clips (macOS)
@@ -524,8 +764,9 @@ luajit tools/make_update.lua "what is new"   # refresh update.txt before a commi
 ```
 
 `update.txt` is the list the in-app updater reads. The tests fail when it does
-not match the files, so it cannot be forgotten. Every threshold lives in
-`src/config.lua`. All on-screen text is in `src/strings.lua`. Only
+not match the files, so it cannot be forgotten. The main tuning values live in
+`src/config.lua`. The coaching copy lives in `src/strings.lua` and the
+Learn modules in `src/learning.lua`, `src/incidents.lua` and `src/recall.lua`. Only
 `src/sim.lua` reads game state.
 
 ## License

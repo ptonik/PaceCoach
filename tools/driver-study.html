@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>No Notes · Driver study</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101317;--panel:#171d23;--line:#364048;--soft:#aebdc9;--yellow:#ffda4b;--green:#61e8b3}
+body{margin:0 auto;padding:32px 22px 54px;max-width:1070px;background:var(--bg);color:#f4f7fa;font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:26px}
+b.brand{white-space:nowrap;font-size:23px;font-style:italic;letter-spacing:-.7px}
+.brand i{color:var(--yellow);letter-spacing:1px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.045em;line-height:1.08;margin-bottom:12px}
+h2{font-size:21px;letter-spacing:-.02em}
+.small,th,label,header span,.chip{font:600 11px/1.45 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.055em;text-transform:uppercase;color:var(--soft)}
+.chip{color:var(--green)}p{color:var(--soft);max-width:80ch}p+p{margin-top:8px}
+section,details{margin-top:18px;border:1px solid var(--line);padding:19px;border-radius:12px;background:var(--panel)}
+button,input,select{font-family:inherit;font-size:14px;line-height:1.25;min-height:43px;max-width:100%;border:1px solid #49555f;border-radius:7px;background:#232c34;color:inherit;padding:9px 13px}
+button,select,summary{cursor:pointer}button{font-weight:600}button:hover{border-color:var(--yellow)}
+button.primary{color:#141618;background:var(--yellow);border-color:var(--yellow)}
+:focus-visible{outline:3px solid #6fcaff;outline-offset:3px}
+input[type=file]{padding:6px;max-width:min(100%,300px)}
+label{display:flex;flex-direction:column;gap:6px}
+label input,label select{color:#eef4f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.tools{align-items:flex-end;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:17px 0}
+.grid input{background:#101418;padding:11px;width:100%;font-size:17px}
+#track,#out{color:var(--green);font-weight:600}
+#notice{color:var(--yellow);margin:12px 0}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}tbody tr[data-main]{color:var(--yellow);background:#292822;font-weight:650}
+details p{margin-top:12px}summary{font-weight:650}
+em{color:var(--yellow);font-style:normal}
+[hidden]{display:none!important}
+#modeBox{padding:14px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px}
+#codes{letter-spacing:.25em;text-transform:uppercase;width:150px}
+#modeBox p{margin-top:8px}
+#costs .small{margin:18px 0 6px}
+#contrast{margin:12px 0}
+#arm:disabled{opacity:.55;cursor:default}
+@media(max-width:600px){body{padding:18px 12px}section,details{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<body>
+<header><b class="brand"><i>///</i> No Notes</b><span>Driver study &nbsp; / &nbsp; Local only</span></header>
+<h1>What stays when the coach goes quiet?</h1>
+<p>Which practice sticks? Draw groups of three similar drivers and test each on the same schedule. Use driver codes only. Everything stays in this tab until exported.</p>
+<details open id="guide">
+<summary>Before you start</summary>
+<div id="protocol">
+<p>Fix two circuits A and B, one car, identical presets and a teacher reference. Use fresh driver data and a common orientation on a third circuit. Sort by experience. Assign the first three codes to the closest three drivers and continue in order. Generate once. Export the private CSV and conceal allocation until after baseline.</p>
+<p><em>Day 1</em> · Baseline on the home circuit. Reveal the group, then drive exactly 20 minutes in Auto, continuously Guided or Solo. Record the last five completed practice attempts and their actual assistance modes. After five minutes off and a preset reset, run Immediate on the same circuit in Solo.</p>
+</div>
+<p id="legacy" hidden>Original two-arm protocol. Keep existing pairs with 20 minutes in Auto or Solo. Preserve the five original Solo checks. This file has no Guided or end-of-practice observations.</p>
+<p><em>24–48 hours</em> · Return on the home circuit before coaching or practice. Take five minutes off. Then test Transfer on the unseen circuit. On day 7 ± 1, check again at home. No extra practice on the study combinations.</p>
+<p>All checks outside practice use Solo with hints, line, ghost, delta and outside coaching off. Use one standard out-lap and the first five attempts. Keep rig, controls, assists, setup, tyres, fuel, weather and grip fixed. No substitutions for failures.</p>
+<p>Use consenting adults in the simulator only. Stop at any time. See docs/driver-study.md for the full protocol, analysis and data retention.</p>
+</details>
+<section>
+<h2>01 &nbsp; Allocation</h2>
+<div class="tools">
+<label>Drivers<select id="size"><option>21</option><option selected>24</option><option>27</option><option>30</option></select></label>
+<button class="primary" id="new">Draw trios</button>
+<label>Resume from CSV<input id="file" type="file" accept=".csv,text/csv"></label>
+<button hidden id="save">Export study CSV</button>
+</div>
+<p role="status" id="notice">No study loaded. Existing paired CSVs reopen with their original two groups.</p>
+</section>
+<main id="work" hidden>
+<section>
+<div class="row"><h2>02 &nbsp; Enter a block</h2><span class="chip" id="coverage"></span></div>
+<div class="tools">
+<label>Driver<select id="driver"></select></label>
+<label>Block<select id="phase"></select></label>
+<label>Conditions<select id="control"><option>Pending</option><option>Matched</option><option>Mismatch</option></select></label>
+<button id="arm">Reveal group</button>
+</div>
+<p id="track" style="margin-top:15px"></p>
+<div class="grid" id="attempts"></div>
+<div id="modeBox" hidden>
+<label>Mode for each attempt<input id="codes" maxlength="5" autocomplete="off" placeholder="GALRS" aria-describedby="modeHint"></label>
+<p id="modeHint">Copy five letters in order from Laps. G = Guided, A = Adaptive, L = Light, R = Route and S = Solo. Use ? for an unknown mode and mark Mismatch. Record the actual mode even if it differs from the assignment.</p>
+</div>
+<p id="help">Enter m:ss.sss or whole milliseconds. X marks an invalid attempt. Leave missing attempts blank. Mark Matched only after checking conditions, timing and assistance.</p>
+<div class="tools"><button class="primary" id="record">Save block</button><button id="clear">Discard edits</button><span id="out" role="status"></span></div>
+</section>
+<section>
+<div class="row"><h2>03 &nbsp; What held up?</h2><button id="paired">Export comparisons CSV</button></div>
+<label id="contrastBox">Compare practice groups<select id="contrast"></select></label>
+<p id="direction"></p>
+<div class="scroll"><table><thead><tr><th>Check</th><th>Pace advantage</th><th>Pairs</th><th>Clean advantage</th><th>Pairs</th></tr></thead><tbody id="results"></tbody></table></div>
+<p id="missing" style="margin:12px 0"></p>
+<p>Home checks compare gains from baseline in percentage points (pp). Transfer compares partners directly on the unseen circuit, relative to the second driver’s time. Clean finishes always compare rates in pp. Each result is a median across eligible pairs. A dash means no eligible pairs.</p>
+<div id="costs">
+<h3 class="small">Withdrawal &nbsp; / &nbsp; End of practice → Immediate Solo</h3>
+<p>Positive costs mean slower times or fewer clean attempts after the break. The withdrawal row above shows which group lost less. Auto can already be quiet. The last column counts observed Solo modes during those practice windows.</p>
+<div class="scroll"><table><thead><tr><th>Practice</th><th>Pace cost</th><th>Drivers</th><th>Clean cost</th><th>Drivers</th><th>Solo attempts</th></tr></thead><tbody id="byArm"></tbody></table></div>
+<p style="margin-top:12px">This is a possible sign of cue dependence. The break, reset and fatigue can also change the result. A recorded mode shows available help, not what a driver used.</p>
+</div>
+<p>Pace needs at least three clean attempts per five. Look for gains that survive the return visit without losing clean finishes. Review both circuit orders separately. Small groups and dropout limit conclusions.</p>
+</section>
+</main>
+<script>
+'use strict';
+const legacyPhases=['Baseline','Immediate','Return','Transfer','Week'];
+const phases=['Baseline','Practice',...legacyPhases.slice(1)];
+const arms=['Auto','Guided','Solo'];
+const comparisons=[['Auto','Guided'],['Auto','Solo'],['Guided','Solo']];
+const oldHeader=['driver','pair','group','home','phase','track','control','lap1','lap2','lap3','lap4','lap5'];
+const header=['driver','trio',...oldHeader.slice(2),'practiceModes'];
+const pad=n=>String(n).padStart(2,'0');
+const legacy=rows=>rows[0].pair.startsWith('P');
+const checks=old=>old?legacyPhases.slice(1):['Withdrawal',...legacyPhases.slice(1)];
+const contrasts=old=>old?[comparisons[1]]:comparisons;
+function randomIndex(n){
+  const limit=256-256%n;
+  let v;
+  do{v=crypto.getRandomValues(new Uint8Array(1))[0];}while(v>=limit);
+  return v%n;
+}
+// A full matched set contains one driver from each practice group.
+// Keep the original paired schema only for resuming prior studies.
+function design(n,first,order,old=false){
+  const groups=old?['Auto','Solo']:arms,width=groups.length,rows=[];
+  if(!Number.isInteger(n)||n<20||n>30||n%width||![0,1].includes(first))
+    throw Error(old?'Use the original even roster of 20–30 drivers.':'Use 21, 24, 27 or 30 drivers in complete trios.');
+  for(let p=0;p<n/width;p++){
+    const home=(first+p)%2?'A':'B',labels=order(p);
+    if(labels.length!==width||!groups.every(v=>labels.includes(v)))throw Error('Missing or duplicated practice group in set '+(p+1)+'.');
+    for(let d=0;d<width;d++)for(const phase of old?legacyPhases:phases){
+      const track=phase==='Transfer'?(home==='A'?'B':'A'):home;
+      rows.push({id:'D'+pad(p*width+d+1),pair:(old?'P':'T')+pad(p+1),group:labels[d],home,phase,track,control:'Pending',times:Array(5).fill(null),modes:''});
+    }
+  }
+  return rows;
+}
+function allocate(n,draw=randomIndex){
+  return design(n,draw(2),()=>{
+    const order=arms.slice();
+    for(let i=2;i>=1;i--){
+      const j=draw(i+1);
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+    return order;
+  });
+}
+function lap(raw){
+  const v=raw.trim().toUpperCase();
+  if(!v)return null;
+  if(v==='X')return 'X';
+  const m=/^(\d{1,3}):([0-5]\d)[.,](\d{3})$/.exec(v);
+  const ms=m?(Number(m[1])*60+Number(m[2]))*1000+Number(m[3]):/^\d{1,8}$/.test(v)?Number(v):NaN;
+  if(!Number.isInteger(ms)||ms<20000||ms>3600000)throw Error('Use m:ss.sss, whole milliseconds from 20000 to 3600000, X or blank.');
+  return ms;
+}
+function checkModes(row){
+  const practice=row.phase==='Practice',m=row.modes;
+  if(!/^[GALRS?]{0,5}$/.test(m)||(!practice&&m))throw Error('Use G, A, L, R, S or ? for practice only.');
+  if(practice&&row.control==='Matched'){
+    if(m.length!==5||m.includes('?'))throw Error('A matched practice block needs five known modes.');
+    if((row.group==='Guided'&&m!=='GGGGG')||(row.group==='Solo'&&m!=='SSSSS'))
+      throw Error('Modes differ from the assigned practice. Check the entry or mark Mismatch.');
+  }
+}
+function median(values){
+  if(!values.length)return null;
+  const a=values.slice().sort((x,y)=>x-y),mid=Math.floor(a.length/2);
+  return a.length%2?a[mid]:(a[mid-1]+a[mid])/2;
+}
+function block(row){
+  if(!row||row.control!=='Matched'||row.times.includes(null))return null;
+  const clean=row.times.filter(Number.isFinite);
+  return {pace:clean.length>=3?median(clean):null,rate:clean.length*20};
+}
+function cost(practice,immediate){
+  if(!practice||!immediate)return {pace:null,rate:null};
+  const pace=practice.pace&&immediate.pace?100*(immediate.pace/practice.pace-1):null;
+  return {pace,rate:practice.rate-immediate.rate};
+}
+function summaries(rows){
+  const list=[];
+  for(const entry of rows.filter(r=>r.phase==='Baseline')){
+    const get=phase=>rows.find(r=>r.id===entry.id&&r.phase===phase);
+    const practice=get('Practice'),timings={};
+    for(const phase of legacyPhases)timings[phase]=block(get(phase));
+    const withdrawal=cost(block(practice),timings.Immediate);
+    const modes=withdrawal.rate===null?'':practice.modes;
+    list.push({entry,timings,withdrawal,modes});
+  }
+  return list;
+}
+function pairs(rows){
+  const old=legacy(rows),out=[],list=summaries(rows);
+  for(const [left,right] of contrasts(old)){
+    for(const a of list.filter(x=>x.entry.group===left)){
+      const b=list.find(x=>x.entry.pair===a.entry.pair&&x.entry.group===right);
+      const baseA=a.timings.Baseline,baseB=b.timings.Baseline;
+      for(const phase of checks(old)){
+        let pace=null,rate=null;
+        if(phase==='Withdrawal'){
+          const x=a.withdrawal,y=b.withdrawal;
+          if(x.pace!==null&&y.pace!==null)pace=y.pace-x.pace;
+          if(x.rate!==null&&y.rate!==null)rate=y.rate-x.rate;
+        }else{
+          const x=a.timings[phase],y=b.timings[phase];
+          if(x&&y){
+            if(phase==='Transfer'){
+              if(x.pace&&y.pace)pace=100*(y.pace-x.pace)/y.pace;
+              rate=x.rate-y.rate;
+            }else if(baseA&&baseB){
+              if(baseA.pace&&baseB.pace&&x.pace&&y.pace)pace=100*(y.pace/baseB.pace-x.pace/baseA.pace);
+              rate=(x.rate-baseA.rate)-(y.rate-baseB.rate);
+            }
+          }
+        }
+        out.push({pair:a.entry.pair,home:a.entry.home,phase,left,right,pace,rate});
+      }
+    }
+  }
+  return out;
+}
+const encode=lines=>lines.map(r=>r.join(',')).join('\r\n')+'\r\n';
+function csv(rows){
+  const old=legacy(rows);
+  return encode([old?oldHeader:header,...rows.map(r=>[r.id,r.pair,r.group,r.home,r.phase,r.track,r.control,...r.times,...(old?[]:[r.modes])])]);
+}
+function comparisonCSV(rows){
+  const h=['set','home','first','second','phase','pace_advantage','pace_unit','clean_advantage_pp'];
+  return encode([h,...pairs(rows).map(r=>[r.pair,r.home,r.left,r.right,r.phase,r.pace?.toFixed(4)??'',r.phase==='Transfer'?'percent':'pp',r.rate??''])]);
+}
+// Accept only the two known rosters. Validate a fresh copy before replacing
+// the active tab. No identifiers, formulas or other free text enter exports.
+function parse(text){
+  const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+  const sep=lines[0].includes(';')?';':',';
+  const fields=line=>line.split(sep).map(x=>x.trim().replace(/^"([^"]*)"$/,'$1'));
+  const keys=fields(lines.shift());
+  const eq=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+  const old=eq(keys,oldHeader);
+  if(!old&&!eq(keys,header))throw Error('Use an original study CSV with its header.');
+  const data=lines.map(fields),first=data[0]?.[3]==='A'?1:0;
+  const stride=old?5:6,width=old?2:3;
+  const rows=design(data.length/stride,first,p=>Array.from({length:width},(_,d)=>data[(p*width+d)*stride][2]),old);
+  rows.forEach((r,i)=>{
+    const f=data[i];
+    if(f.length!==keys.length||!eq(f.slice(0,6),[r.id,r.pair,r.group,r.home,r.phase,r.track])||
+      !['Matched','Mismatch','Pending'].includes(f[6]))throw Error('Invalid allocation or order on CSV row '+(i+2)+'.');
+    r.control=f[6];r.times=f.slice(7,12).map(lap);r.modes=old?'':f[12];checkModes(r);
+  });
+  return rows;
+}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let rows=[],index=0,edit=false,dirty=false;
+const inputs=Array.from({length:5},(_,i)=>{
+  const l=document.createElement('label'),input=document.createElement('input');
+  l.textContent='Attempt '+(i+1);input.placeholder='1:23.456';input.maxLength=12;
+  input.setAttribute('aria-describedby','help');l.append(input);$('attempts').append(l);return input;
+});
+function notice(msg){$('notice').textContent=msg;}
+function resultRow(table,name,list,total,unit,extra){
+  const tr=document.createElement('tr');
+  if(name==='Return')tr.dataset.main='';
+  const cells=[name];
+  for(const key of ['pace','rate']){
+    const values=list.map(x=>x[key]).filter(Number.isFinite),n=median(values);
+    cells.push(n===null?'—':(n>0?'+':'')+n.toFixed(2)+(key==='pace'?unit:' pp'),values.length+' / '+total);
+  }
+  if(extra!==undefined)cells.push(extra);
+  for(const value of cells){
+    const cell=document.createElement('td');cell.textContent=value;tr.append(cell);
+  }
+  $(table).append(tr);
+}
+function render(){
+  const old=legacy(rows),[first,second]=contrasts(old)[Number($('contrast').value)];
+  const stats=pairs(rows).filter(r=>r.left===first&&r.right===second);
+  const total=new Set(rows.map(r=>r.pair)).size;
+  $('results').replaceChildren();$('byArm').replaceChildren();
+  $('direction').textContent='Positive values favour '+first+' over '+second+'. '+
+    (old||first==='Auto'&&second==='Guided'?'Return is the primary comparison.':'This is a secondary comparison.');
+  for(const phase of checks(old)){
+    resultRow('results',phase,stats.filter(r=>r.phase===phase),total,phase==='Transfer'?'%':' pp');
+  }
+  if(!old){
+    const list=summaries(rows);
+    for(const arm of arms){
+      const drivers=list.filter(s=>s.entry.group===arm);
+      const modes=drivers.map(s=>s.modes).join('');
+      resultRow('byArm',arm,drivers.map(s=>s.withdrawal),total,'%',modes?(modes.match(/S/g)||[]).length+' / '+modes.length:'—');
+    }
+  }
+  const done=rows.filter(block).length,bad=rows.filter(r=>r.control==='Mismatch').length;
+  $('coverage').textContent=done+' / '+rows.length+' matched blocks';
+  $('missing').textContent=bad+' mismatched blocks · '+(rows.length-done-bad)+' incomplete or pending · '+rows.filter(r=>block(r)?.pace===null).length+' with fewer than three clean times.';
+}
+function mask(){
+  const base=rows.find(r=>r.id===rows[index].id&&r.phase==='Baseline');
+  $('arm').disabled=base.control==='Pending'||base.times.includes(null);
+  $('arm').textContent=$('arm').disabled?'Record baseline first':'Reveal group';
+}
+function openRow(){
+  const r=rows[index];
+  $('driver').value=r.id;$('phase').value=r.phase;$('control').value=r.control;
+  inputs.forEach((input,i)=>input.value=r.times[i]??'');
+  $('modeBox').hidden=r.phase!=='Practice';$('codes').value=r.modes;
+  $('track').textContent='Circuit '+r.track+'  /  '+r.phase+'  /  '+
+    (r.phase==='Practice'?'Final five completed attempts in 20 min':'First five attempts in Solo');
+  mask();$('out').textContent='';edit=false;
+}
+function load(data){
+  rows=data;index=0;
+  const old=legacy(rows);
+  for(const id of ['driver','phase','contrast'])$(id).replaceChildren();
+  for(const r of rows.filter(r=>r.phase==='Baseline'))$('driver').add(new Option(r.id,r.id));
+  for(const p of old?legacyPhases:phases)$('phase').add(new Option(p,p));
+  contrasts(old).forEach(([a,b],i)=>$('contrast').add(new Option(a+' vs '+b,String(i))));
+  $('contrast').value='0';$('contrastBox').hidden=old;$('costs').hidden=old;
+  $('legacy').hidden=!old;$('protocol').hidden=old;
+  $('guide').open=old;$('work').hidden=false;$('save').hidden=false;
+  openRow();render();
+}
+function allowReplace(){return !rows.length||confirm('Replace the study in this tab? Export it first to keep your data.');}
+$('new').onclick=()=>{if(allowReplace()){load(allocate(Number($('size').value)));dirty=true;notice('Save the allocation CSV now. Keep the original groups throughout the study.');}};
+$('file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+    if(file.size>100000)throw Error('Study file too large.');
+    const data=parse(await file.text());
+    if(!allowReplace())return;
+    load(data);dirty=false;notice((legacy(data)?'Original two-group study':'Three-group study')+' loaded. Export again after entering data.');
+  }catch(err){notice('Import failed. '+err.message);}
+};
+$('contrast').onchange=render;
+for(const el of [...inputs,$('control'),$('codes')])el.oninput=()=>{edit=true;$('out').textContent='Unsaved edits';};
+for(const el of [$('driver'),$('phase')])el.onchange=()=>{
+  if(edit&&!confirm('Discard edits to this block?')){
+    $('driver').value=rows[index].id;$('phase').value=rows[index].phase;return;
+  }
+  index=rows.findIndex(r=>r.id===$('driver').value&&r.phase===$('phase').value);openRow();
+};
+$('arm').onclick=()=>{if(!$('arm').disabled)$('arm').textContent=rows[index].id+' · '+rows[index].group+' practice';};
+$('clear').onclick=()=>{if(!edit||confirm('Discard these edits?'))openRow();};
+$('record').onclick=()=>{
+  try{
+    const r={...rows[index],times:inputs.map(el=>lap(el.value)),control:$('control').value,modes:$('codes').value.trim().toUpperCase()};
+    checkModes(r);
+    rows[index]=r;dirty=true;edit=false;mask();render();
+    const b=block(r);
+    $('out').textContent=b?'Saved in tab · '+b.rate+'% clean · '+(b.pace?(b.pace/1000).toFixed(3)+' s median':'no pace median'):'Saved in tab · excluded until matched and complete';
+    notice('Export the study CSV to keep your changes.');
+  }catch(err){$('out').textContent=err.message;}
+};
+function download(name,content){
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$('save').onclick=()=>{if(edit){notice('Save the current block first.');return;}download('NoNotes-study.csv',csv(rows));dirty=false;notice('Check that the CSV downloaded before closing.');};
+$('paired').onclick=()=>{
+  if(edit){$('out').textContent='Save the current block first.';return;}
+  download('NoNotes-comparisons.csv',comparisonCSV(rows));
+};
+window.addEventListener('beforeunload',event=>{if(dirty||edit){event.preventDefault();event.returnValue='';}});
+</script>
+</body>
+</html>

@@ -20,25 +20,26 @@ end
 G.P = P
 
 G.colors = {
-  white = rgbm(1, 1, 1, 1),
-  dim = rgbm(1, 1, 1, 0.65),
-  faint = rgbm(1, 1, 1, 0.3),
-  cardBg = rgbm(0.06, 0.07, 0.09, 0.78),
-  tipBg = rgbm(0.10, 0.11, 0.14, 0.85),
-  brakeBg = rgbm(0.75, 0.05, 0.05, 0.92),
-  liftBg = rgbm(0.80, 0.50, 0.00, 0.90),
-  goodBg = rgbm(0.05, 0.42, 0.18, 0.90),
-  red = rgbm(1.0, 0.25, 0.22, 1),
-  orange = rgbm(1.0, 0.58, 0.12, 1),
-  yellow = rgbm(1.0, 0.86, 0.20, 1),
-  green = rgbm(0.30, 0.90, 0.40, 1),
-  cyan = rgbm(0.35, 0.80, 1.0, 1),
-  track = rgbm(1, 1, 1, 0.55),
-  barBg = rgbm(1, 1, 1, 0.14),
-  pedalDimRed = rgbm(1.0, 0.25, 0.22, 0.5),
-  pedalDimGreen = rgbm(0.30, 0.90, 0.40, 0.5),
-  infoBg = rgbm(0.05, 0.30, 0.62, 0.92),
-  focusBg = rgbm(0.03, 0.17, 0.26, 0.90),
+  ink = rgbm(0.035, 0.045, 0.055, 1),
+  white = rgbm(0.98, 0.99, 1, 1),
+  dim = rgbm(0.73, 0.77, 0.80, 1),
+  faint = rgbm(0.54, 0.59, 0.64, 1),
+  cardBg = rgbm(0.043, 0.054, 0.068, 0.94),
+  tipBg = rgbm(0.075, 0.09, 0.11, 0.95),
+  brakeBg = rgbm(0.84, 0.13, 0.07, 0.99),
+  liftBg = rgbm(1, 0.72, 0.18, 0.99),
+  goodBg = rgbm(0.28, 0.96, 0.72, 0.99),
+  red = rgbm(1, 0.36, 0.26, 1),
+  orange = rgbm(1, 0.60, 0.24, 1),
+  yellow = rgbm(1, 0.84, 0.20, 1),
+  green = rgbm(0.34, 0.95, 0.74, 1),
+  cyan = rgbm(0.41, 0.81, 1, 1),
+  track = rgbm(0.9, 0.93, 0.95, 0.78),
+  barBg = rgbm(0.70, 0.80, 0.89, 0.19),
+  pedalDimRed = rgbm(1, 0.34, 0.23, 0.66),
+  pedalDimGreen = rgbm(0.19, 0.90, 0.64, 0.58),
+  infoBg = rgbm(0.46, 0.81, 1, 0.99),
+  focusBg = rgbm(0.055, 0.10, 0.14, 0.96),
 }
 
 G.severityColor = {
@@ -125,38 +126,55 @@ function G.polyline(points, count, color, thickness, closed)
   end
 end
 
--- A bent arrow showing which way the corner goes and how sharp it is.
-local BEND_DEG = { tight = 90, medium = 62, fast = 38, kink = 20 }
+-- A constant-radius bend with a tangent arrowhead. Build the five shapes
+-- once. Mirroring and scaling the points needs no trigonometry per frame.
+local glyphs, arrow = {}, {}
+for severity, degrees in pairs({ hairpin = 180, tight = 90, medium = 62, fast = 38, kink = 20 }) do
+  local a = math.rad(degrees)
+  local r = degrees == 180 and 0.22 or 0.29
+  local run = degrees == 180 and 0.31 or 0.30
+  local dx, dy = math.sin(a), -math.cos(a)
+  local d = r * (1 - math.cos(a)) + run * dx
+  local x = 0.5 - d * 0.5
+  local y = degrees == 180 and 0.39 or (0.50 + math.cos(a) * 0.12)
+  local pts = { x, 0.91, x, y }
+  local n = math.ceil(degrees / 12)
+  for i = 1, n do
+    local angle = a * i / n
+    pts[#pts+1], pts[#pts+2] = x + r * (1 - math.cos(angle)), y - r * math.sin(angle)
+  end
+  local ex, ey = x + d, y - r * dx + run * dy
+  pts[#pts+1], pts[#pts+2] = ex, ey
+  glyphs[severity] = { pts = pts, head = {
+    ex - dx * 0.16 - dy * 0.15, ey - dy * 0.16 + dx * 0.15,
+    ex + dx * 0.045, ey + dy * 0.045,
+    ex - dx * 0.16 + dy * 0.15, ey - dy * 0.16 - dx * 0.15,
+  } }
+end
+
+local function strokeArrow(points, x, y, size, dir, color, width)
+  for i = 1, #points, 2 do
+    arrow[i] = x + size * (dir == 'left' and 1 - points[i] or points[i])
+    arrow[i + 1] = y + size * points[i + 1]
+  end
+  G.polyline(arrow, #points / 2, color, width)
+  G.dot(arrow[1], arrow[2], width / 2, color)
+  G.dot(arrow[#points-1], arrow[#points], width / 2, color)
+end
+
 function G.cornerArrow(x, y, size, dir, severity, color)
-  local sgn = (dir == 'left') and -1 or 1
-  local th = size * 0.12
-  local function seg(x0, y0, x1, y1)
-    G.line(x0, y0, x1, y1, color, th)
-    G.dot(x0, y0, th * 0.5, color)
-    G.dot(x1, y1, th * 0.5, color)
+  local glyph = glyphs[severity] or glyphs.medium
+  strokeArrow(glyph.pts, x, y, size, dir, color, size * 0.125)
+  strokeArrow(glyph.head, x, y, size, dir, color, size * 0.125)
+  G.dot(arrow[3], arrow[4], size * 0.0625, color)
+end
+
+-- The three raked strokes on the pit board and the driving card.
+function G.mark(x, y, s, color)
+  for i = 0, 2 do
+    local left = x + i * 6 * s
+    G.line(left, y + 10 * s, left + 4 * s, y, color, 3.5 * s)
   end
-  local ex, ey, dx, dy
-  if severity == 'hairpin' then
-    local xa, xb = x + size * (0.5 - sgn * 0.2), x + size * (0.5 + sgn * 0.2)
-    seg(xa, y + size * 0.9, xa, y + size * 0.25)
-    seg(xa, y + size * 0.25, xb, y + size * 0.25)
-    seg(xb, y + size * 0.25, xb, y + size * 0.62)
-    ex, ey, dx, dy = xb, y + size * 0.62, 0, 1
-  else
-    local cx = x + size * (0.5 - sgn * 0.14)
-    local yBend = y + size * 0.52
-    local a = math.rad(BEND_DEG[severity] or 62)
-    local len = size * 0.38
-    dx, dy = sgn * math.sin(a), -math.cos(a)
-    ex, ey = cx + dx * len, yBend + dy * len
-    seg(cx, y + size * 0.92, cx, yBend)
-    seg(cx, yBend, ex, ey)
-  end
-  -- arrow head
-  local hl = size * 0.2
-  local px, py = -dy, dx
-  seg(ex + dx * th * 0.3, ey + dy * th * 0.3, ex - dx * hl + px * hl * 0.7, ey - dy * hl + py * hl * 0.7)
-  seg(ex + dx * th * 0.3, ey + dy * th * 0.3, ex - dx * hl - px * hl * 0.7, ey - dy * hl - py * hl * 0.7)
 end
 
 return G
