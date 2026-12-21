@@ -712,6 +712,15 @@ local function resultTitle(res)
   return res.corner.name .. '  ' .. U.formatDelta(res.lossMs) .. ' s'
 end
 
+-- Quiet radio is earned one turn at a time. Set it for the turn that is
+-- about to be spoken about: until there is a clean pass on target there, the
+-- driver hears everything the coach has.
+local function tuneRadio(k)
+  Voice.calm = App.settings.calmRadio and App.support.choice == 'auto' and not App.settings.repeatCorner
+    and App.fade ~= nil and App.fade:earned(k)
+  return Voice.calm
+end
+
 local function feedback(res, drill, shown)
   local verdict = res.verdict
   local say = App.settings.voice and App.settings.praise and not (verdict and verdict.provisional)
@@ -886,6 +895,7 @@ local function settleCorner(k)
   end
   local done = App.lesson:settle(k, segMs, res.lossMs, not extra.offTrack)
   if App.fade and App.fade:mode(lapNow,k) ~= 'guided' then return end
+  tuneRadio(k)
   if done then
     announceSettled(k, done)
   else
@@ -1020,7 +1030,7 @@ local function frame(dt)
     Voice.setMode('solo')
   end
   if inPits or s.ai or App.state == 'noline' then lap.mixed = true end
-  Voice.calm = App.settings.calmRadio and support.choice == 'auto' and not App.settings.repeatCorner
+  tuneRadio(App.segIdx)
   local reduced = support.mode ~= 'guided'
   if inPits and not App.wasInPits then App.stint:pit() end
   App.wasInPits = inPits
@@ -1136,7 +1146,8 @@ local function frame(dt)
     local k = active and active.index
     local focus = App.settings.lessons and App.judged and (lap.plateauFocus or App.lesson.focus)
     local function speakHere(turn)
-      return not Voice.calm or (turn and ((focus and turn.index == focus.k) or turn.index == App.fade.assist))
+      return not tuneRadio(turn and turn.index)
+        or (turn and ((focus and turn.index == focus.k) or turn.index == App.fade.assist))
     end
     if App.helpButton then
       local ok, down = pcall(App.helpButton.down, App.helpButton)
@@ -1156,7 +1167,9 @@ local function frame(dt)
     end
     reduced = App.cueMode ~= 'guided'
     for _, ev in ipairs(events) do
-      local eventMode = App.fade:mode(lap,ev.corner and ev.corner.index or k)
+      local eventTurn = ev.corner and ev.corner.index or k
+      local eventMode = App.fade:mode(lap,eventTurn)
+      tuneRadio(eventTurn)
       if ev.kind == 'corner' then
         if App.settings.voice and eventMode ~= 'solo' then
           Voice.say(ev.corner.severity .. '_' .. ev.corner.dir, vol, false, nil, true)
@@ -1203,7 +1216,7 @@ local function frame(dt)
       App.liveCounts[ev.id] = (App.liveCounts[ev.id] or 0) + 1
       local focus = App.settings.lessons and (lap.plateauFocus or App.lesson.focus)
       local key = type(ev.corner) == 'table' and ev.corner.index or ev.corner or App.segIdx
-      if App.settings.voice and (not Voice.calm or (focus and focus.k == key) or (key and App.fade.assist == key)) then
+      if App.settings.voice and (not tuneRadio(key) or (focus and focus.k == key) or (key and App.fade.assist == key)) then
         Voice.say(def.clip, vol, ev.urgent, 0.7)
       end
     end

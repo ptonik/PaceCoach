@@ -80,6 +80,13 @@ function Fade:mode(lap,k)
   return (lap.turnPlan and lap.turnPlan[k]) or lap.help or 'guided'
 end
 
+-- Has the driver shown a clean pass on target here, without losing it since?
+-- Quiet radio waits for this, so a turn still being learned keeps every call.
+function Fade:earned(k)
+  local x = k and self.turns[k]
+  return x ~= nil and x.misses == 0 and (x.good > 0 or x.level > 1)
+end
+
 function Fade:request(lap,k)
   if not self.turns[k] or lap.help == 'memory' then return end
   self.assist, lap.mixed, lap.requested = k, true, k

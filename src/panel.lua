@@ -976,7 +976,7 @@ local function settingsTab(app, W)
   toggle(app, 'showTips', 'Show mistake tips')
   toggle(app, 'readLap', 'Ask me to read my lap before the pit debrief')
   toggle(app, 'voice', 'Spoken corner callouts')
-  toggle(app, 'calmRadio', 'Quiet radio in Auto (technique calls at the focus turn)')
+  toggle(app, 'calmRadio', 'Quiet radio in Auto (a turn goes quiet after a clean pass)')
   if app.helpButton and Sim.has['vec2'] then
     ui.text('Ask for help at this turn. The lap leaves the Solo results.')
     pcall(app.helpButton.control, app.helpButton, vec2(220, 0))

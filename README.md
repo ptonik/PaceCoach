@@ -114,8 +114,10 @@ The full-lap gate also checks for three clean laps within 1.2% of recent
 pace and unresolved corners. Two invalid laps or laps over 2.4% off pace
 bring help back. A substantial repeated corner loss can do the same even on
 a quick lap. Changes take effect at a timing line after the game confirms
-validity. **Quiet radio** in Auto keeps most technique prompts at the focus
-turn. An alongside warning takes priority.
+validity. **Quiet radio** in Auto is earned one turn at a time. A turn keeps
+every technique prompt until you have a clean pass on target there. After
+that, spoken technique stays at your focus turn. A miss brings it all back.
+An alongside warning takes priority.
 
 The pace target uses the fastest three-lap median within your last nine
 clean, clear laps, or your latest clean time until there are three. Memory
@@ -162,7 +164,7 @@ In the 30-lap demo, the first hairpin costs 1.47 seconds. The recording
 starts after braking begins. Even when the time improves, the coach
 cannot verify where braking started. Look for an explanation at T2 instead.
 
-> **Preview build · 0.15.0**
+> **Preview build · 0.15.1**
 >
 > The synthetic driver sees a fully rendered focus instruction or a spoken
 > cue that actually starts. Muted Guided and Solo receive the same input.
@@ -733,6 +735,7 @@ luajit tests/incidents.lua      # recurring car signals and traffic
 luajit tests/study.lua          # Learn, memory lap, debrief and next session
 luajit tests/support.lua        # automatic progression and recovery
 luajit tests/adaptive.lua       # live modes, spotter, saved history and report
+luajit tests/earned_radio.lua   # full radio for a beginner, quiet only after a clean pass
 luajit tests/graduation.lua     # quiet control, frozen driver, wheel help and pit navigation
 luajit tests/profile.lua        # condition matching, retention and transfer
 luajit tests/evidence.lua       # verified inputs, trade-offs and missing signals
