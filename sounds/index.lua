@@ -53,6 +53,7 @@ return {
   tip_throttle_earlier = 1.11,
   tip_trail = 1.53,
   too_early = 0.59,
+  too_fast = 0.79,
   turn_in = 0.55,
   wait = 0.42,
 }

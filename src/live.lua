@@ -112,6 +112,13 @@ function Live:setPlan(plan)
   end
 end
 
+-- Another part of the coach has just said this about corner k: do not repeat
+-- it, and leave the usual quiet moment after it.
+function Live:covered(k, id)
+  self:_saidFor(k)[id] = true
+  self.lastCueT = self.clock
+end
+
 local function inWindow(from, to, cell, n)
   return U.forward(from, cell, n) <= U.forward(from, to, n)
 end

@@ -15,6 +15,8 @@ local Targets = require('src/targets')
 local Coach = require('src/coach')
 local Teacher = require('src/teacher')
 local Live = require('src/live')
+local Entry = require('src/entry')
+local Edges = require('src/edges')
 local Lesson = require('src/lesson')
 local Updater = require('src/updater')
 local Limit = require('src/limit')
@@ -65,7 +67,7 @@ local App = {
 }
 
 local rs, ms, ts, other = {}, {}, {}, {}   -- reusable sample tables
-local popts, mopts, liveIn = {}, {}, {}
+local popts, mopts, liveIn, entryIn = {}, {}, {}, {}
 local traffic = {}                          -- reusable: where the other cars are
 local drillIn = {}
 
@@ -296,6 +298,7 @@ local function buildTrack(points)
   App.planAt = App.clock
   App.pilot = Pilot.new(track, config.pilot)
   App.live = Live.new(track, config.live)
+  App.entry = Entry.new(track, config.entry)
   App.lesson = Lesson.new(#track.corners, config.lesson)
   App.incidents = Incidents.new()
   Recall.cancel(App)
@@ -465,6 +468,17 @@ function App.reportData()
   table.sort(d.said, function(a, b) return a.text < b.text end)
   for _, id in ipairs(Mistakes.PRIORITY) do
     if App.mistakeCounts[id] then d.mistakes[#d.mistakes + 1] = { title = S.tips[id].title, count = App.mistakeCounts[id] } end
+  end
+  if App.entry then
+    local c = App.entry.counts
+    d.arrival = { hot = c.hot, hotOff = c.hotOff, off = c.off, rows = {} }
+    for k, corner in ipairs(corners) do
+      local row, m = c.corners[k], App.entry.memory[k]
+      if row then
+        d.arrival.rows[#d.arrival.rows + 1] = { name = corner.name, hot = row.hot, off = row.off,
+          offKmh = m and m.off and m.off * 3.6, okKmh = m and m.ok and m.ok * 3.6 }
+      end
+    end
   end
   if App.limitEnv then d.grip = { lat = App.limitEnv.lat, brake = App.limitEnv.brake } end
   for _, row in ipairs(Sim.report) do
@@ -721,6 +735,24 @@ local function tuneRadio(k)
   return Voice.calm
 end
 
+-- Said before turn-in, while braking in a straight line can still save it.
+-- Never held back by quiet radio, and it replaces "brake harder" here.
+local function tooFast(k, offMs)
+  local base = S.live.tooFast
+  local def = base
+  if offMs then
+    def = { text = base.text, clip = base.clip, tone = base.tone,
+      hint = string.format(S.tooFastAgain, Hud.speedText(offMs * 3.6, App.settings.mph)) }
+  end
+  App.liveCue = { id = 'tooFast', def = def, corner = App.track.corners[k], untilT = App.clock + config.live.showS }
+  App.liveCounts.tooFast = (App.liveCounts.tooFast or 0) + 1
+  App.live:covered(k, 'brakeHarder')
+  if App.settings.voice then
+    Voice.calm = false
+    Voice.say(def.clip, App.settings.voiceVolume, true, 0.7)
+  end
+end
+
 local function feedback(res, drill, shown)
   local verdict = res.verdict
   local say = App.settings.voice and App.settings.praise and not (verdict and verdict.provisional)
@@ -974,6 +1006,7 @@ local function frame(dt)
     App.drillJump = false
     if App.pilot then App.pilot:reset() end
     if App.live then App.live:reset() end
+    if App.entry then App.entry:reset() end
     App.liveCue, App.pendingCorner = nil, nil
     if App.restarted then
       App.teacher:reset()
@@ -1192,6 +1225,21 @@ local function frame(dt)
       elseif ev.kind == 'throttle' then
         if App.settings.throttleSound and (not focus or speakHere(ev.corner or active)) and eventMode == 'guided' and not popts.traffic then Voice.say('throttle', vol, true) end
       end
+    end
+  end
+
+  -- Arrival speed: feeds the brake bars, and warns before turn-in when this
+  -- speed will not make the corner.
+  if ready then
+    local e, bench = entryIn, App.benchPlan ~= nil
+    e.cell, e.v, e.bench, e.plan = cell, (inPits or s.ai) and 0 or s.speedMs, bench, App.cuePlan
+    e.off = s.wheelsOut > config.lap.maxWheelsOut
+    e.brakeMs2 = (bench and App.benchPlan.brakeG or App.grip.brake) * 9.81
+    e.bestMs2 = (App.grip.brakeObs or 0) * 9.81
+    e.leadS = config.pilot.reactionS + App.settings.leadS
+    local out, hot = App.entry:update(e, dt)
+    if hot and App.settings.liveCoach and not busy and driving and App.fade:mode(lap, hot) == 'guided' then
+      tooFast(hot, out.offMs)
     end
   end
 
@@ -1417,6 +1465,12 @@ end
 
 function App.drawPanel()
   if not guard('panel', Panel.draw, App) then showError('panel') end
+end
+
+-- Drawn over the whole screen, not in a window.
+function App.drawEdges()
+  if App.returnCheck and App.returnCheck:waiting(App) then return end
+  guard('edges', Edges.draw, App)
 end
 
 function App.draw3D()

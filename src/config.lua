@@ -2,7 +2,7 @@
 -- These are starting values; they are meant to be tuned after real laps.
 
 return {
-  version = '0.15.1',
+  version = '0.16.0',
 
   grid = {
     cellM = 2,          -- target cell length along the track
@@ -171,6 +171,34 @@ return {
     turnPadM = 40,
   },
 
+  -- Arrival speed: the brake bars and the "too fast" warning (entry.lua).
+  -- "need" is the braking still needed as a share of what the plan brakes with.
+  entry = {
+    aheadM = 500,
+    fillS = 2.0,             -- the bars start filling this long before the brake call
+    minKmh = 40,
+    minDropKmh = 15,         -- smaller speed drops are a lift, not a braking zone
+    doneKmh = 3,             -- this close to the corner's speed: done
+    early = 0.8,             -- this far under the braking curve: braked early, bars off
+    minRoomM = 12,           -- too close to judge how much braking is left
+    late = 1.08,             -- needs more than this: red
+    lateGuess = 1.3,         -- ...when the plan is an estimate, which is cautious
+    slack = 0.06,
+    stillFast = 1.08,
+    over = 1.35,             -- needs more than this before turn-in: too fast
+    overAfterOff = 1.2,      -- ...in a corner that already ended off the road
+    offSlackKmh = 1,
+    bestShare = 0.95,        -- how much of your hardest braking so far to count on
+    slowEntry = 0.98,        -- under this share of the benchmark at turn-in, speed was not the cause
+    hotHoldS = 0.05,
+    exitPadM = 40,           -- an off up to here after the corner counts as its fault
+  },
+  -- Where the brake bars stand, as shares of the screen's height.
+  edges = {
+    reachFrac = 0.8, topFrac = 0.26, heightFrac = 0.42, widthFrac = 0.012,
+    minWidthPx = 8, marginPx = 12, redWidth = 1.8, pulseHz = 5,
+  },
+
   -- The lesson plan: one corner and one fix at a time, across laps.
   lesson = {
     keepPasses = 6,          -- passes remembered per corner
@@ -322,6 +350,8 @@ return {
     halfWidthM = 0.22,
     liftM = 0.06,            -- drawn this far above the road
     gateDepthM = 0.7,
+    overFrac = 1.02,         -- the live line turns red when you would arrive this much over the curve
+    hotWidth = 1.7,          -- and gets this much wider while you need more brake
     defaultHalfTrackM = 5,
   },
 

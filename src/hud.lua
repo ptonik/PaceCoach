@@ -64,6 +64,8 @@ local function cornerCard(app, W, s)
   if memory or route or (light and cue == 'throttle') then cue = nil end
   if traffic and cue == 'throttle' then cue = nil end
   local live = app.liveCue
+  -- "Too fast" is the one cue that matters more than the brake call itself.
+  if live and live.id == 'tooFast' and mode == 'guided' and app.clock < live.untilT and not app.lost then cue, traffic = nil, false end
   if mode ~= 'guided' or cue or traffic or app.lost or not (live and app.clock < live.untilT) then live = nil end
   local c = (live and live.corner) or (cue and card.cueCorner) or card.corner
   local tone = cue or (live and live.def.tone)

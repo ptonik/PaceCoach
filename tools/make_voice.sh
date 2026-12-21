@@ -43,6 +43,7 @@ clip "teacher_ready" "Teacher lap recorded"
 # Live coaching, spoken while you drive the corner.
 clip "brake_harder"  "Brake harder!"
 clip "ease_off"      "Ease off the brake"
+clip "too_fast"      "Too fast!"
 clip "too_early"     "Too early"
 clip "turn_in"       "Turn in"
 clip "wait"          "Wait"

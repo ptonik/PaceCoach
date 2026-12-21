@@ -38,6 +38,40 @@ you felt. The replay reveals both answers together.*
   Find Duża Patelnia on Tor Poznań or the Karussell on the Nürburgring.
   Try the Polish aliases in **More → Track** and **Ask**.
 
+## Coaching you can see without looking
+
+![Two moments on the way into a tight corner: amber bars filling as the brake point comes closer, then red bars and a red line because the car is arriving too fast.](docs/see-it-coming.png)
+
+*Drawn from the app's own output on a scripted lap at 32:9. This is not a
+game screenshot.*
+
+The HUD card is small, and you are looking at the road. So the most
+important message, **are you going to make this corner**, is also shown
+where you are already looking:
+
+- **Brake bars** stand on both sides of the road. They fill with amber over
+  the last two seconds and are full at the moment the co-driver says "brake".
+  While you brake they empty as you reach the corner's speed. **Red and
+  wider** means you need more brake than the benchmark uses here.
+- **The line on the road** now follows your speed. Red is where *you* have to
+  be braking. Arrive faster and it comes closer. When you are late it gets
+  wider.
+- **"Too fast!"** is said once, before turn-in, when braking hard may no
+  longer be enough. Brake in a straight line and turn once the car slows.
+
+It learns from you. A corner you left the road in warns sooner until you
+have taken it cleanly at that speed. A speed you have already made it at is
+never called too fast. The warning belongs to Guided turns. The bars also
+stay on Light turns. Route and Solo show nothing.
+
+In the scripted runs, a driver who brakes late left the road 64 times and
+was warned before 52 of them, about a second before turn-in. Version 0.15.1
+gave its usual brake call and no warning at any of them. Most of the rest are the second bend of a chicane, which
+has no straight to warn on. A careful driver never heard it.
+
+The bars need a game restart after updating. Move them closer or further
+apart, or switch them off, under **More → Settings**.
+
 ## A first session
 
 1. **Park and open School.** Start with Turn. Predict which line leaves the
@@ -164,7 +198,7 @@ In the 30-lap demo, the first hairpin costs 1.47 seconds. The recording
 starts after braking begins. Even when the time improves, the coach
 cannot verify where braking started. Look for an explanation at T2 instead.
 
-> **Preview build · 0.15.1**
+> **Preview build · 0.16.0**
 >
 > The synthetic driver sees a fully rendered focus instruction or a spoken
 > cue that actually starts. Muted Guided and Solo receive the same input.
@@ -380,6 +414,7 @@ Diagnostics**, and the last lines of
 | The coach talks too much | Panel → More → Settings: switch off "turn in", the line advice, praise, or all live coaching. The beginner HUD already limits it to two cues per corner. |
 | No teacher appears | The AI cars must be the same model as yours, and one of them has to finish a clean lap without visiting the pits. Panel → More → Teacher shows how many cars are being watched. |
 | Corner repeat does nothing | It needs a focus corner (drive a lap or two with a benchmark) and an offline practice session with no other cars. It starts the next time you approach that corner at speed. |
+| No brake bars | Restart the game once after updating. Panel → More → Diagnostics shows their status. "Waiting for the game to draw them" means this CSP build does not call the app for full-screen drawing. |
 | The HUD is too small to read | Drag the corner of the No Notes window. Everything scales with its width. |
 | "Estimated line and brake points" will not go away | The coach is waiting for one complete lap. It does not have to be clean. |
 | No line on the track | Panel → More → Teacher shows the line's status. If it reports an error, send it to me; the rest of the app is unaffected. Meanwhile the game's own "Ideal line" assist is a good substitute. |
@@ -497,7 +532,7 @@ a teacher lap, a shared lap, or (driving alone) your own limit lap.
   both sides of the road with a stripe across it** is your own brake marker:
   one step later than where you last braked for this corner, never later
   than the benchmark, and back by 10 m after you miss the corner. The thin
-  red bar is where the benchmark brakes.
+  red bar is where you have to brake at the speed you carry now.
 - **Corner strip** on the HUD, from 120 m before the brake point to the
   exit. The dim red and green shapes are the benchmark's brake and throttle
   through the corner ahead; the white marks are your own feet as you go; the
@@ -700,6 +735,9 @@ Panel → More → Settings.
 - **Brake cue earlier by**: extra warning time, 0 to 1 second.
 - **Call corners ... before braking**: how early a corner is announced,
   2 to 6 seconds.
+- **Brake bars beside the road** and how far from the middle they stand.
+- **Line turns red where I have to brake at my own speed**. Off: the line
+  shows where the benchmark brakes.
 - **Driving line on the track**, **Pedal bars on the advanced HUD**,
   **Speed bar against the benchmark**.
 - **Corner repeat** and the button for it, **Lead car**, **Cones and my
@@ -736,6 +774,7 @@ luajit tests/study.lua          # Learn, memory lap, debrief and next session
 luajit tests/support.lua        # automatic progression and recovery
 luajit tests/adaptive.lua       # live modes, spotter, saved history and report
 luajit tests/earned_radio.lua   # full radio for a beginner, quiet only after a clean pass
+luajit tests/arrival.lua        # too-fast warning, brake bars, live line and their fallbacks
 luajit tests/graduation.lua     # quiet control, frozen driver, wheel help and pit navigation
 luajit tests/profile.lua        # condition matching, retention and transfer
 luajit tests/evidence.lua       # verified inputs, trade-offs and missing signals

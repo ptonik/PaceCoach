@@ -86,6 +86,8 @@ return {
   live = {
     brakeHarder = { text = 'BRAKE HARDER', clip = 'brake_harder', tone = 'brake',
       hint = 'More speed than %s had here.' },
+    tooFast = { text = 'TOO FAST', clip = 'too_fast', tone = 'brake',
+      hint = 'Brake hard in a straight line. Turn once it slows.' },
     easeOff = { text = 'EASE OFF', clip = 'ease_off', tone = 'lift',
       hint = 'Already slower than %s here: release.' },
     tooEarly = { text = 'TOO EARLY', clip = 'too_early', tone = 'lift',
@@ -104,6 +106,8 @@ return {
     moveRight = { text = 'MOVE RIGHT', clip = 'move_right', tone = 'info',
       hint = 'The line for this corner is further right.' },
   },
+  -- Replaces the "too fast" hint in a corner that already ended off the road.
+  tooFastAgain = 'You went off here arriving at %s.',
 
   -- The lesson plan: the instruction for the next attempt at a corner.
   -- %d is a distance in metres where there is one.

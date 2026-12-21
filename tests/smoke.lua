@@ -82,6 +82,7 @@ local function run(app, state, samples, each, others)
     end
     script.update(s.dt)
     script.draw3D()
+    script.fullscreenUI()
     local size = SIZES[(math.floor(i / 240) % #SIZES) + 1]
     state.window.x, state.window.y = size[1], size[2]
     script.windowMain(s.dt)

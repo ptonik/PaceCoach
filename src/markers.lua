@@ -1,9 +1,11 @@
 -- The driving line drawn on the track, taken from the benchmark lap:
---   red    where the benchmark brakes
---   green  where it is on full throttle
+--   red    where YOU have to be braking, at the speed you carry now
+--   green  where the benchmark is on full throttle
 --   yellow in between
--- plus a red bar across the track at each brake point and a white square at
--- the slowest point of each corner.
+-- plus a red bar across the track at your brake point and a white square at
+-- the slowest point of each corner. The red moves towards you when you are
+-- faster than the benchmark and away when you are slower. With "liveLine"
+-- off, red and the bar show where the benchmark braked instead.
 --
 -- On top of that, the things a coach would put on the track:
 --   a lead car a moment ahead of you, with brake lights, to follow
@@ -90,6 +92,15 @@ local function drawAll(app, plan)
   local function visible(i)
     return not app.fade or app.fade:mode(app.recorder.lap,app.fade.owner[i]) == 'guided'
   end
+  -- Your speed carried ahead: it rises where the benchmark speeds up and
+  -- stays where the benchmark slows down, because that part is up to you.
+  -- Red is where that would be over the braking curve.
+  local env = app.settings.liveLine and plan.env or nil
+  local v = (app.car.speedKmh or 0) / 3.6
+  local energy = v * v
+  local entry = app.entry and app.entry.out
+  local wide = (env and entry and entry.red) and cfg.hotWidth or 1
+  local gate, wasRed = nil, true
   local i0 = cell
   local x0, y0, z0 = lap.x[i0], (pts[i0].y or 0) + lift, lap.z[i0]
   for k = cfg.stepCells, aheadCells, cfg.stepCells do
@@ -97,10 +108,18 @@ local function drawAll(app, plan)
     local x1, y1, z1 = lap.x[i1], (pts[i1].y or 0) + lift, lap.z[i1]
     local dx, dz = x1 - x0, z1 - z0
     local len = math.sqrt(dx * dx + dz * dz)
+    local red = lap.brake[i0] > 0.1
+    if env then
+      red = energy > (env[i0] * cfg.overFrac) ^ 2 and env[i1] <= env[i0] + 1e-6
+      energy = energy + math.max(0, lap.v[i1] * lap.v[i1] - lap.v[i0] * lap.v[i0]) / 12.96
+      if red and not wasRed and not gate then gate = i0 end
+      wasRed = red
+    end
     if len > 0.01 and len < 60 and visible(i0) and visible(i1) then
-      local sx, sz = -dz / len * half, dx / len * half
+      local w = half * (red and wide or 1)
+      local sx, sz = -dz / len * w, dx / len * w
       local color = YELLOW
-      if lap.brake[i0] > 0.1 then
+      if red then
         color = RED
       elseif lap.gas[i0] >= 0.9 then
         color = GREEN
@@ -110,26 +129,28 @@ local function drawAll(app, plan)
     i0, x0, y0, z0 = i1, x1, y1, z1
   end
 
+  local function gateAt(bc)
+    local p, q = pts[bc], pts[(bc % n) + 1]
+    local dx, dz = q.x - p.x, q.z - p.z
+    local len = math.sqrt(dx * dx + dz * dz)
+    if len <= 0.01 then return end
+    dx, dz = dx / len, dz / len
+    local leftX, leftZ = -dz * track.leftSign, dx * track.leftSign
+    local l, r = sidesAt(track, bc)
+    local y = (p.y or 0) + lift + 0.02
+    local ax, az = p.x + leftX * l, p.z + leftZ * l
+    local bx, bz = p.x - leftX * r, p.z - leftZ * r
+    local d = cfg.gateDepthM
+    quad(ax, y, az, bx, y, bz, bx + dx * d, y, bz + dz * d, ax + dx * d, y, az + dz * d, GATE)
+  end
+  if gate and visible(gate) then gateAt(gate) end
+
   -- Brake bars and slowest-point squares for the corners coming up.
   for k, _ in ipairs(track.corners) do
     local tg = plan.targets and plan.targets[k]
     if tg and (not app.fade or app.fade:mode(app.recorder.lap,k) == "guided") then
       local bc = tg.brakeCell
-      if bc and U.forward(cell, bc, n) <= aheadCells then
-        local p, q = pts[bc], pts[(bc % n) + 1]
-        local dx, dz = q.x - p.x, q.z - p.z
-        local len = math.sqrt(dx * dx + dz * dz)
-        if len > 0.01 then
-          dx, dz = dx / len, dz / len
-          local leftX, leftZ = -dz * track.leftSign, dx * track.leftSign
-          local l, r = sidesAt(track, bc)
-          local y = (p.y or 0) + lift + 0.02
-          local ax, az = p.x + leftX * l, p.z + leftZ * l
-          local bx, bz = p.x - leftX * r, p.z - leftZ * r
-          local d = cfg.gateDepthM
-          quad(ax, y, az, bx, y, bz, bx + dx * d, y, bz + dz * d, ax + dx * d, y, az + dz * d, GATE)
-        end
-      end
+      if bc and not env and U.forward(cell, bc, n) <= aheadCells then gateAt(bc) end
       local mc = tg.minCell
       if mc and U.forward(cell, mc, n) <= aheadCells then
         local x, z, y = lap.x[mc], lap.z[mc], (pts[mc].y or 0) + lift + 0.03

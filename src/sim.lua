@@ -41,7 +41,7 @@ local AC_OPTIONAL = {
   'trackProgressToWorldCoordinate', 'hasTrackSpline', 'getTrackFullID', 'getTrackID',
   'getCarID', 'getFolder', 'FolderID', 'storage', 'AudioEvent', 'onCarJumped',
   'onSessionStart', 'log', 'getTrackAISplineSides', 'unloadApp',
-  'saveCarStateAsync', 'loadCarState', 'isCarResetAllowed', 'ControlButton',
+  'saveCarStateAsync', 'loadCarState', 'isCarResetAllowed', 'ControlButton', 'getUI',
 }
 local WEB_OPTIONAL = { 'get' }
 local RENDER_OPTIONAL = { 'quad', 'setBlendMode', 'setDepthMode', 'BlendMode', 'DepthMode' }
@@ -518,6 +518,16 @@ function Sim.trackSides(progress)
     if okX and type(l) == 'number' and type(r) == 'number' and l > 0 and r > 0 then return l, r end
   end
   return nil
+end
+
+-- The size of the whole game screen in pixels, or nil.
+function Sim.screenSize()
+  if not Sim.has['ac.getUI'] then return nil end
+  local ok, w, h = pcall(function()
+    local size = ac.getUI().windowSize
+    return size.x, size.y
+  end)
+  if ok and type(w) == 'number' and type(h) == 'number' and w > 100 and h > 100 then return w, h end
 end
 
 function Sim.onJump(callback)

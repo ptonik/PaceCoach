@@ -22,6 +22,7 @@ if not ok then
   script.windowMain, script.windowMap, script.windowPanel = show, show, show
   function script.update() end
   function script.draw3D() end
+  function script.fullscreenUI() end
   return
 end
 
@@ -41,6 +42,11 @@ end
 
 function script.windowPanel(dt)
   App.drawPanel(dt)
+end
+
+-- The brake bars over the game, named under [UI_CALLBACKS] in manifest.ini.
+function script.fullscreenUI()
+  App.drawEdges()
 end
 
 -- 3D drawing on the track, named under [RENDER_CALLBACKS] in manifest.ini.

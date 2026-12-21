@@ -193,6 +193,10 @@ function Fake.install(opts)
     end,
     getTrackAISplineSides = function(p) need(isNum(p), 'progress') return vec2(4, 6) end,
     getSim = function() return sim end,
+    getUI = function()                              -- fields as used by CSP's own apps
+      local size = opts.screen or { 5120, 1440 }
+      return strict('ac.getUI()', { windowSize = vec2(size[1], size[2]), dt = 1 / 60 })
+    end,
     trackProgressToWorldCoordinate = function(p)
       need(isNum(p), 'progress')
       if opts.noLine then return vec3(0, 0, 0) end

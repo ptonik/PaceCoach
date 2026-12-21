@@ -128,6 +128,17 @@ function Report.build(d)
     add('Said while driving:')
     for _, s in ipairs(d.said) do add(string.format('  %s x%d', s.text, s.count)) end
   end
+  if d.arrival and (d.arrival.hot > 0 or d.arrival.off > 0) then
+    local a = d.arrival
+    add()
+    add(string.format('Arriving too fast: %d warnings, %d of them ended off the road. %d offs in corners in all.', a.hot, a.hotOff, a.off))
+    for _, r in ipairs(a.rows) do
+      local line = string.format('  %-4s %d warnings, %d offs', r.name, r.hot, r.off)
+      if r.offKmh then line = line .. string.format(', off at %d km/h', U.round(r.offKmh)) end
+      if r.okKmh then line = line .. string.format(', made it at %d km/h', U.round(r.okKmh)) end
+      add(line)
+    end
+  end
   if d.mistakes and #d.mistakes > 0 then
     add()
     add('Mistakes:')
